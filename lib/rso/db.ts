@@ -74,6 +74,15 @@ alter table rso_targets add column if not exists upgraded_to text;
 alter table rso_targets add column if not exists upgraded_price numeric;
 alter table rso_targets add column if not exists ac2_checked_at timestamptz;
 alter table rso_targets add column if not exists mentioned_at timestamptz;
+-- the stock read live on the storefront, and the follow-up for a page still out of stock
+alter table rso_targets add column if not exists stock_state text;
+alter table rso_targets add column if not exists stock_detail jsonb;
+alter table rso_targets add column if not exists stock_checked_at timestamptz;
+alter table rso_targets add column if not exists reminder_status text;
+alter table rso_targets add column if not exists reminder_message text;
+alter table rso_targets add column if not exists reminder_error text;
+alter table rso_targets add column if not exists reminder_sent_at timestamptz;
+alter table rso_targets add column if not exists reminder_read_at timestamptz;
 create index if not exists rso_targets_domain on rso_targets (store_domain, created_at desc);
 create index if not exists rso_targets_status on rso_targets (status, created_at desc);
 create index if not exists rso_targets_sent on rso_targets (sent_at desc);

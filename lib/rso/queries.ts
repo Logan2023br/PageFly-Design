@@ -30,6 +30,15 @@ export type Funnel = {
   upgraded_organic: number;
   upgraded_normal: number;
   upgraded_mrr: number;
+  reminded: number;
+  remind_queued: number;
+  remind_failed: number;
+  stock_out: number;
+  stock_in: number;
+  stock_unknown: number;
+  remind_read: number;
+  remind_replied: number;
+  remind_eligible: number;
 };
 
 export async function funnel(): Promise<Funnel> {
@@ -48,14 +57,25 @@ export async function funnel(): Promise<Funnel> {
            count(*) filter (where upgraded_at is not null)::int as upgraded,
            count(*) filter (where upgraded_at is not null and read_at is not null and read_at <= upgraded_at)::int as upgraded_organic,
            count(*) filter (where upgraded_at is not null and (read_at is null or read_at > upgraded_at))::int as upgraded_normal,
-           coalesce(sum(upgraded_price) filter (where upgraded_at is not null), 0)::float as upgraded_mrr
+           coalesce(sum(upgraded_price) filter (where upgraded_at is not null), 0)::float as upgraded_mrr,
+           count(*) filter (where reminder_sent_at is not null)::int as reminded,
+           count(*) filter (where reminder_status = 'approved')::int as remind_queued,
+           count(*) filter (where reminder_status = 'failed')::int as remind_failed,
+           count(*) filter (where stock_state = 'out')::int as stock_out,
+           count(*) filter (where stock_state = 'in')::int as stock_in,
+           count(*) filter (where stock_state = 'unknown')::int as stock_unknown,
+           count(*) filter (where reminder_read_at is not null)::int as remind_read,
+           count(*) filter (where status = 'sent' and reminder_status is null and stage in ('waiting','replied','still_out','manual')
+                              and coalesce(reply_intent, '') <> 'decline' and coalesce(mood, '') <> 'unhappy'
+                              and sent_at < now() - interval '1 day')::int as remind_eligible,
+           count(*) filter (where reminder_sent_at is not null and last_reply_at >= reminder_sent_at)::int as remind_replied
       from rso_targets`);
   return rows[0];
 }
 
 export async function tabCounts(): Promise<Record<RsoTab, number>> {
   const { rows } = await (await db()).query<{ todo: number; sent: number; skipped: number; upgraded: number }>(`
-    select count(*) filter (where status in ('pending','failed') or review_status in ('pending','failed') or stage = 'manual'
+    select count(*) filter (where status in ('pending','failed') or review_status in ('pending','failed') or reminder_status = 'failed' or stage = 'manual'
                               or (stage = 'replied' and reply_intent in ('help','other','discontinued')))::int as todo,
            count(*) filter (where status = 'sent')::int as sent,
            count(*) filter (where status = 'skipped')::int as skipped,
@@ -67,7 +87,7 @@ export async function tabCounts(): Promise<Record<RsoTab, number>> {
 export async function listTargets(tab: RsoTab, q?: string): Promise<RsoTarget[]> {
   const where =
     tab === "todo"
-      ? `(status in ('pending','failed','approved') or review_status in ('pending','failed','approved') or stage = 'manual'
+      ? `(status in ('pending','failed','approved') or review_status in ('pending','failed','approved') or reminder_status = 'failed' or stage = 'manual'
           or (stage = 'replied' and reply_intent in ('help','other','discontinued')))`
       : tab === "sent"
         ? "status = 'sent'"

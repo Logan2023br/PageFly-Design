@@ -98,6 +98,16 @@ export type RsoTarget = {
   ac2_checked_at: string | null;
   /** when the sender was mentioned on the customer's first reply about the stock */
   mentioned_at: string | null;
+  /** read live on the storefront: out / in / unknown, and per page what is still out */
+  stock_state: string | null;
+  stock_detail: { title: string; path: string; state: string; out: string[]; why?: string }[] | null;
+  stock_checked_at: string | null;
+  /** the follow-up for a page still out of stock: approved → sent (or failed) */
+  reminder_status: string | null;
+  reminder_message: string | null;
+  reminder_error: string | null;
+  reminder_sent_at: string | null;
+  reminder_read_at: string | null;
   created_at: string;
   updated_at: string;
 };

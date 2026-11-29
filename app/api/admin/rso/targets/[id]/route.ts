@@ -7,7 +7,7 @@ import { targetAction, type TargetAction } from "@/lib/rso/core";
    still_out (a manual check), stop (never contact again), track (Crisp now). */
 export const dynamic = "force-dynamic";
 
-const ACTIONS: TargetAction[] = ["approve", "edit", "skip", "retry", "approve_review", "edit_review", "skip_review", "retry_review", "restocked", "still_out", "stop", "track"];
+const ACTIONS: TargetAction[] = ["approve", "edit", "skip", "retry", "approve_review", "edit_review", "skip_review", "retry_review", "restocked", "still_out", "stop", "track", "retry_reminder", "skip_reminder"];
 
 export async function POST(req: Request, ctx: RouteContext<"/api/admin/rso/targets/[id]">) {
   if (!(await readAdminSection("rso"))) return json({ ok: false, error: "Not signed in." }, 401);

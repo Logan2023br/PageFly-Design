@@ -1,6 +1,6 @@
 import { fail, json, readJson } from "@/lib/upsell/api";
 import { readAdminName, readAdminSection } from "@/lib/session";
-import { runJob, runSend } from "@/lib/rso/core";
+import { runJob, runSend, startRemind } from "@/lib/rso/core";
 import { runState, setRunning } from "@/lib/rso/settings";
 
 /* POST /api/admin/rso/run — {action: "start"} Bắt đầu, {action: "pause"}
@@ -23,7 +23,11 @@ export async function POST(req: Request) {
       const [job, send] = await Promise.all([runJob(true), runSend()]);
       return json({ ok: true, job, send });
     }
-    return json({ ok: false, error: "action: start, pause hoặc run." }, 400);
+    if (action === "remind") {
+      if (!(await runState()).on) return json({ ok: false, error: "Đang tạm dừng — bấm Bắt đầu trước." }, 409);
+      return json({ ok: true, remind: await startRemind(by) });
+    }
+    return json({ ok: false, error: "action: start, pause, run hoặc remind." }, 400);
   } catch (err) {
     return fail(err);
   }

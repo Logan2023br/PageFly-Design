@@ -20,6 +20,7 @@ import { UpsellError } from "@/lib/upsell/types";
 import { readReply } from "./ai";
 import { db, getState, hasRsoDatabase, logEvent, setState } from "./db";
 import { getRsoSettings, runState, type RsoSettings } from "./settings";
+import { storeStock, type PageStock } from "./stock";
 import { SKIP_REASONS, productNames, type RsoPage, type RsoTarget, type SkipCode } from "./types";
 
 /* ==========================================================================
@@ -209,6 +210,31 @@ function defaultReview(t: Draft, cfg: RsoSettings): string {
   );
 }
 
+/* The follow-up, when the storefront still shows the product out of stock:
+   the same Crisp form, firmer — the page, the product still out, restock first. */
+export function composeReminder(t: Draft, still: PageStock[], cfg: RsoSettings): string {
+  const pages = still.length ? still : t.pages.map((p) => ({ title: p.title, path: p.path, state: "out" as const, out: p.products.slice(0, 1) }));
+  const byPath = new Map(t.pages.map((p) => [p.path, p]));
+  const line = (s: (typeof pages)[number]) => {
+    const p = byPath.get(s.path);
+    const names = (s.out.length ? s.out : p?.products.slice(0, 1) ?? [s.title]).slice(0, 3).map(q).join(", ");
+    const v = p ? approx(p.visits) : null;
+    return `• **${names}**${v ? ` (~${v} visits/month)` : ""}: https://${t.store_domain}${s.path}`;
+  };
+  const one = pages.length === 1;
+  const total = approx(t.visits);
+  return (
+    `Hi **${storeName(t)}** 👋\n\n` +
+    `This is **${cfg.sender_name}** from the PageFly team, following up on our earlier message.\n\n` +
+    `We just checked your store again, and ${one ? "this PageFly page is" : "these PageFly pages are"} **STILL SHOWING OUT OF STOCK**:\n\n` +
+    `${pages.slice(0, 5).map(line).join("\n")}${pages.length > 5 ? `\n• …and ${pages.length - 5} more` : ""}\n\n` +
+    `**SHOPPERS WHO LAND THERE STILL CAN'T PLACE AN ORDER.**${total ? ` That's **${total} visits a month** going to waste` : " Every visit there is a lost sale"}${seasonHook()}.\n\n` +
+    `👉 **Please prioritize restocking ${one && (pages[0].out.length || 1) === 1 ? "this product" : "these products"}** so your customers can buy again. If that will take a while, **swap in a similar product that is in stock** or **turn on back-in-stock notifications** in the meantime.\n\n` +
+    `Reply here and we'll gladly help you set it up 🙂\n\n` +
+    sign(cfg)
+  );
+}
+
 function fill(tpl: string, t: Pick<RsoTarget, "store_name" | "store_domain" | "pages" | "visits">, cfg: RsoSettings): string {
   const first = t.pages[0];
   return tpl
@@ -346,10 +372,16 @@ export async function scan(cfg: RsoSettings): Promise<ScanResult> {
 /* ---------------------------------------------------------------- send */
 
 /** The private note left after a message: what was sent, and who takes the reply. */
-function sentNote(t: RsoTarget, review: boolean, cfg: RsoSettings): string {
-  const what = review
-    ? "sent the review request (the store restocked)"
-    : `told the customer a product on their PageFly page is out of stock: ${productNames(t.pages).join(", ")}`;
+type Kind = "notify" | "review" | "reminder";
+
+function sentNote(t: RsoTarget, kind: Kind, cfg: RsoSettings): string {
+  const still = (t.stock_detail ?? []).flatMap((p) => p.out);
+  const what =
+    kind === "review"
+      ? "sent the review request (the store restocked)"
+      : kind === "reminder"
+        ? `followed up: the PageFly page is still out of stock (${(still.length ? still : productNames(t.pages)).join(", ")}) — asked them to prioritize restocking`
+        : `told the customer a product on their PageFly page is out of stock: ${productNames(t.pages).join(", ")}`;
   return `[Radar Sold Out] ${cfg.sender_name} ${what}. If the customer replies about this, please mention @${cfg.sender_name} to handle it.`;
 }
 
@@ -362,18 +394,30 @@ async function quiet(sid: string, minutes: number): Promise<boolean> {
 
 export type SendResult = { sent: number; waited: number; failed: number };
 
-export async function runSend(): Promise<SendResult> {
+/* one send at a time: the timer, Cập nhật ngay and the follow-up run would otherwise pick the same rows */
+let sending: Promise<SendResult> | null = null;
+
+export function runSend(): Promise<SendResult> {
+  if (sending) return sending.then(() => ({ sent: 0, waited: 0, failed: 0 }));
+  sending = sendOnce().finally(() => {
+    sending = null;
+  });
+  return sending;
+}
+
+async function sendOnce(): Promise<SendResult> {
   const out: SendResult = { sent: 0, waited: 0, failed: 0 };
   if (!hasRsoDatabase() || !(await runState()).on) return out;
   const cfg = await getRsoSettings();
   const pool = await db();
   const { rows } = await pool.query<RsoTarget>(
-    `select * from rso_targets where status = 'approved' or review_status = 'approved' order by updated_at limit 20`,
+    `select * from rso_targets where status = 'approved' or review_status = 'approved' or reminder_status = 'approved' order by updated_at limit 20`,
   );
   const sender = rows.length ? await crispSender(cfg.sender_name, "") : null;
   for (const t of rows) {
-    const review = t.review_status === "approved";
-    const text = (review ? t.review_message : t.message) ?? "";
+    const kind: Kind = t.status === "approved" ? "notify" : t.review_status === "approved" ? "review" : "reminder";
+    const review = kind === "review";
+    const text = (kind === "review" ? t.review_message : kind === "reminder" ? t.reminder_message : t.message) ?? "";
     try {
       if (!text.trim()) throw new Error("Tin nhắn trống");
       /* the store's latest Crisp conversation, read now: one opened since the scan wins */
@@ -390,7 +434,7 @@ export async function runSend(): Promise<SendResult> {
         out.waited++;
         continue;
       }
-      const note = sentNote(t, review, cfg);
+      const note = sentNote(t, kind, cfg);
       if (sid) {
         await sendInConversation(sid, text, sender!);
         await sendNote(sid, note);
@@ -409,7 +453,13 @@ export async function runSend(): Promise<SendResult> {
         await pool.query("update rso_targets set session_id = $2, ticket_link = $3 where id = $1", [t.id, sid, created.ticket_link]);
       } else throw new Error("Không có hội thoại Crisp hay email để gửi");
 
-      if (review) {
+      if (kind === "reminder") {
+        await pool.query(
+          `update rso_targets set reminder_status = 'sent', reminder_sent_at = now(), reminder_error = null,
+                  stage = case when stage in ('still_out','manual') then 'waiting' else stage end, updated_at = now() where id = $1`,
+          [t.id],
+        );
+      } else if (review) {
         await pool.query(
           `update rso_targets set review_status = 'sent', review_asked_at = now(), review_asked_by = coalesce(review_asked_by, 'system'),
                   review_error = null, stage = 'review_asked', updated_at = now() where id = $1`,
@@ -424,17 +474,19 @@ export async function runSend(): Promise<SendResult> {
         );
         await radarRecord(t.store_domain, { outcome: "emailed", note: `Radar Sold Out: đã báo hết hàng ${productNames(t.pages).join(", ")}` }, cfg);
       }
-      await logEvent(pool, t.id, review ? "review_sent" : "sent", "system");
+      await logEvent(pool, t.id, kind === "review" ? "review_sent" : kind === "reminder" ? "reminder_sent" : "sent", "system");
       out.sent++;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       await pool.query(
-        review
+        kind === "review"
           ? `update rso_targets set review_status = 'failed', review_error = $2, updated_at = now() where id = $1`
-          : `update rso_targets set status = 'failed', error = $2, updated_at = now() where id = $1`,
+          : kind === "reminder"
+            ? `update rso_targets set reminder_status = 'failed', reminder_error = $2, updated_at = now() where id = $1`
+            : `update rso_targets set status = 'failed', error = $2, updated_at = now() where id = $1`,
         [t.id, msg],
       );
-      await logEvent(pool, t.id, "send_failed", "system", { error: msg, review });
+      await logEvent(pool, t.id, "send_failed", "system", { error: msg, kind });
       out.failed++;
     }
   }
@@ -467,6 +519,11 @@ export async function track(t: RsoTarget, cfg: RsoSettings): Promise<void> {
     sets.push(`${col} = $${args.length}`);
   };
   if (readAt && !t.read_at) set("read_at", new Date(readAt).toISOString());
+  if (t.reminder_sent_at && !t.reminder_read_at) {
+    const after = new Date(t.reminder_sent_at).getTime() - 60_000;
+    const r = ours.find((m) => m.read && (m.timestamp ?? 0) >= after)?.timestamp;
+    if (r) set("reminder_read_at", new Date(r).toISOString());
+  }
   if (fresh.length) {
     const last = fresh[fresh.length - 1];
     set("reply_seen_at", new Date(last.timestamp!).toISOString());
@@ -696,7 +753,7 @@ export function startRsoTimer(): void {
 
 /* ---------------------------------------------------------------- admin */
 
-export type TargetAction = "approve" | "edit" | "skip" | "retry" | "approve_review" | "edit_review" | "skip_review" | "retry_review" | "restocked" | "still_out" | "stop" | "track";
+export type TargetAction = "approve" | "edit" | "skip" | "retry" | "approve_review" | "edit_review" | "skip_review" | "retry_review" | "restocked" | "still_out" | "stop" | "track" | "retry_reminder" | "skip_reminder";
 
 export async function targetAction(id: string, action: TargetAction, by: string, text?: string): Promise<void> {
   const pool = await db();
@@ -737,6 +794,13 @@ export async function targetAction(id: string, action: TargetAction, by: string,
       if (t.review_status !== "failed") throw new UpsellError("Chỉ gửi lại được tin bị lỗi.", 409);
       await upd("review_status = 'approved', review_error = null");
       break;
+    case "retry_reminder":
+      if (t.reminder_status !== "failed") throw new UpsellError("Chỉ gửi lại được tin nhắc bị lỗi.", 409);
+      await upd("reminder_status = 'approved', reminder_error = null");
+      break;
+    case "skip_reminder":
+      await upd("reminder_status = 'skipped'");
+      break;
     case "restocked":
       await askReviewOrClose(t, cfg, pool);
       break;
@@ -751,4 +815,92 @@ export async function targetAction(id: string, action: TargetAction, by: string,
       break;
   }
   await logEvent(pool, id, action, by, body ? { text: body.slice(0, 200) } : null);
+}
+
+/* ---------------------------------------------------------------- follow-up */
+
+export type RemindState = {
+  at: string;
+  by: string;
+  running: boolean;
+  total: number;
+  done: number;
+  out: number;
+  in: number;
+  unknown: number;
+  queued: number;
+  finished_at?: string;
+  error?: string;
+};
+
+/* sent at least this long ago before a follow-up */
+const REMIND_AFTER_MS = DAY;
+let reminding = false;
+
+/**
+ * Kiểm tra hàng & nhắc lại: every store sent the heads-up (not stopped, not
+ * restocked, never reminded) has its pages read live on the storefront —
+ * still out → a follow-up queued to go now (runSend, quiet conversations
+ * first); back in stock → restocked (the review step as usual); unreadable →
+ * left alone. Runs in the background; the screen reads the progress.
+ */
+export async function startRemind(by: string): Promise<RemindState> {
+  if (reminding) throw new UpsellError("Đang kiểm tra hàng — đợi lượt này xong.", 409);
+  const pool = await db();
+  const { rows } = await pool.query<RsoTarget>(
+    `select * from rso_targets where status = 'sent' and reminder_status is null
+        and stage in ('waiting','replied','still_out','manual')
+        and coalesce(reply_intent, '') <> 'decline' and coalesce(mood, '') <> 'unhappy'
+        and sent_at < now() - make_interval(secs => $1::int)
+      order by visits desc`,
+    [Math.round(REMIND_AFTER_MS / 1000)],
+  );
+  const state: RemindState = { at: new Date().toISOString(), by, running: true, total: rows.length, done: 0, out: 0, in: 0, unknown: 0, queued: 0 };
+  await setState("remind", state);
+  reminding = true;
+  void (async () => {
+    const cfg = await getRsoSettings();
+    try {
+      for (const t of rows) {
+        const s = await storeStock(t.store_domain, t.pages).catch(() => ({ state: "unknown" as const, pages: [] as PageStock[] }));
+        await pool.query(`update rso_targets set stock_state = $2, stock_detail = $3, stock_checked_at = now(), updated_at = now() where id = $1`, [
+          t.id,
+          s.state,
+          JSON.stringify(s.pages),
+        ]);
+        if (s.state === "out") {
+          state.out++;
+          const still = s.pages.filter((p) => p.state === "out");
+          await pool.query(`update rso_targets set reminder_status = 'approved', reminder_message = $2, reminder_error = null, updated_at = now() where id = $1`, [
+            t.id,
+            composeReminder(t, still, cfg),
+          ]);
+          await logEvent(pool, t.id, "still_out_live", by, { pages: still.map((p) => ({ path: p.path, out: p.out })) });
+          state.queued++;
+        } else if (s.state === "in") {
+          state.in++;
+          await askReviewOrClose(t, cfg, pool);
+          await logEvent(pool, t.id, "restocked_live", by);
+        } else {
+          state.unknown++;
+          await logEvent(pool, t.id, "stock_unknown", by, { why: s.pages.map((p) => p.why).filter(Boolean) });
+        }
+        state.done++;
+        if (state.done % 5 === 0) await setState("remind", state);
+      }
+    } catch (err) {
+      state.error = err instanceof Error ? err.message : String(err);
+    } finally {
+      state.running = false;
+      state.finished_at = new Date().toISOString();
+      reminding = false;
+      await setState("remind", state).catch(() => undefined);
+      /* the follow-ups go now, not at the next tick */
+      for (let i = 0; i < 15; i++) {
+        const r = await runSend().catch(() => null);
+        if (!r || r.sent + r.failed === 0) break;
+      }
+    }
+  })();
+  return state;
 }

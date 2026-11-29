@@ -107,7 +107,7 @@ export function MessageBox({ id, status, message, review = false }: { id: string
 }
 
 /** After the heads-up: a check by hand, stop for good, read Crisp now. */
-export function CaseButtons({ id, manual }: { id: string; manual: boolean }) {
+export function CaseButtons({ id, manual, reminderFailed = false }: { id: string; manual: boolean; reminderFailed?: boolean }) {
   const [run, busy, error] = useAct();
   return (
     <div className="grid gap-1">
@@ -119,6 +119,16 @@ export function CaseButtons({ id, manual }: { id: string; manual: boolean }) {
             </Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(row(id), { action: "still_out" })}>
               Vẫn hết hàng
+            </Button>
+          </>
+        )}
+        {reminderFailed && (
+          <>
+            <Button size="sm" icon="RefreshCw" disabled={busy} onClick={() => void run(row(id), { action: "retry_reminder" })}>
+              Gửi lại tin nhắc
+            </Button>
+            <Button size="sm" variant="quiet" disabled={busy} onClick={() => void run(row(id), { action: "skip_reminder" })}>
+              Bỏ tin nhắc
             </Button>
           </>
         )}
@@ -169,5 +179,33 @@ export function SettingsForm({ initial, help, numeric }: { initial: Record<strin
       </div>
       <ErrorLine error={error} />
     </section>
+  );
+}
+
+/** Kiểm tra hàng & nhắc lại — asked once more before it starts: the follow-ups go to customers. */
+export function RemindButton({ running, eligible }: { running: boolean; eligible: number }) {
+  const [run, busy, error] = useAct();
+  const [sure, setSure] = useState(false);
+  if (running) return <span className="text-[12px] text-pf-warn">Đang kiểm tra hàng… (tải lại trang để xem tiến độ)</span>;
+  return (
+    <div className="grid justify-items-end gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        {sure ? (
+          <>
+            <Button size="sm" icon="Send" disabled={busy} onClick={() => void run(RUN, { action: "remind" }).then(() => setSure(false))}>
+              Kiểm tra {eligible} store & gửi nhắc ngay
+            </Button>
+            <Button size="sm" variant="quiet" disabled={busy} onClick={() => setSure(false)}>
+              Thôi
+            </Button>
+          </>
+        ) : (
+          <Button size="sm" variant="ghost" icon="RefreshCw" disabled={busy || eligible === 0} onClick={() => setSure(true)}>
+            Kiểm tra hàng & nhắc lại ({eligible})
+          </Button>
+        )}
+      </div>
+      <ErrorLine error={error} />
+    </div>
   );
 }

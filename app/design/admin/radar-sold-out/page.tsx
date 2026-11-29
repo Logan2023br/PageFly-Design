@@ -2,9 +2,9 @@ import Link from "next/link";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { adminGate } from "@/components/admin/adminGate";
 import { CrispLink, Pill } from "@/components/admin/upsell/bits";
-import { CaseButtons, MessageBox, ModeSwitch, RunControls, SettingsForm } from "@/components/admin/rso/Controls";
+import { CaseButtons, MessageBox, ModeSwitch, RemindButton, RunControls, SettingsForm } from "@/components/admin/rso/Controls";
 import { vnTime } from "@/lib/ucp2/core";
-import { refreshPendingMessages, type JobState } from "@/lib/rso/core";
+import { refreshPendingMessages, type JobState, type RemindState } from "@/lib/rso/core";
 import { getState, hasRsoDatabase } from "@/lib/rso/db";
 import { RSO_TABS, funnel, listTargets, recentUpgrades, tabCounts, type RsoTab } from "@/lib/rso/queries";
 import { RSO_HELP, RSO_NUMERIC, getRsoSettings, runState } from "@/lib/rso/settings";
@@ -38,7 +38,15 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
   const q = typeof sp.q === "string" && sp.q ? sp.q : undefined;
   /* drafts made before the current message form are rewritten once, before they are shown */
   await refreshPendingMessages().catch(() => 0);
-  const [run, cfg, f, counts, job, ups] = await Promise.all([runState(), getRsoSettings(), funnel(), tabCounts(), getState<JobState>("last_job"), recentUpgrades()]);
+  const [run, cfg, f, counts, job, ups, remind] = await Promise.all([
+    runState(),
+    getRsoSettings(),
+    funnel(),
+    tabCounts(),
+    getState<JobState>("last_job"),
+    recentUpgrades(),
+    getState<RemindState>("remind"),
+  ]);
 
   const steps: { label: string; n: number; of: number | null; note?: string }[] = [
     { label: "Tìm thấy", n: f.found - f.skipped, of: null },
@@ -115,6 +123,42 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
               </span>
             </div>
           ))}
+        </section>
+        <section className="grid gap-2 rounded-pf-card border border-pf-border bg-pf-card p-4 text-[12.5px]">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="grid gap-0.5">
+              <h3 className="text-[13px] font-semibold text-pf-text">Nhắc lại store vẫn hết hàng</h3>
+              <p className="text-pf-muted">
+                Mở trực tiếp page của từng store đã gửi (gửi trước đó ít nhất 1 ngày): sản phẩm vẫn hết hàng → gửi tin nhắc ưu tiên nhập hàng vào hội thoại Crisp, note và resolve; đã có hàng → chuyển Đã nhập hàng; không đọc được → để yên. Mỗi store chỉ nhắc 1 lần.
+              </p>
+            </div>
+            {run.on && <RemindButton running={!!remind?.running} eligible={f.remind_eligible} />}
+          </div>
+          {remind && (
+            <div className="text-pf-faint">
+              {remind.running ? "Đang kiểm tra" : "Lần kiểm tra"} {short(remind.at)} ({remind.by.replace(/^admin:/, "")}) · {remind.done}/{remind.total} store · vẫn hết hàng{" "}
+              <b className="text-pf-text">{remind.out}</b> · đã có hàng <b className="text-pf-text">{remind.in}</b> · không đọc được {remind.unknown}
+              {remind.error && <span className="text-pf-danger"> · lỗi: {remind.error}</span>}
+            </div>
+          )}
+          {(f.reminded > 0 || f.remind_queued > 0 || f.remind_failed > 0) && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-pf-body">
+              <span>
+                Đã nhắc lại <b className="text-pf-text">{fmt(f.reminded)}</b>
+              </span>
+              {f.remind_queued > 0 && <span className="text-pf-warn">đang chờ gửi {fmt(f.remind_queued)} (đợi hội thoại yên 30 phút)</span>}
+              {f.remind_failed > 0 && <span className="text-pf-danger">lỗi gửi {fmt(f.remind_failed)} (ở Cần làm)</span>}
+              <span>
+                đã xem tin nhắc <b className="text-pf-text">{fmt(f.remind_read)}</b> ({pct(f.remind_read, f.reminded)})
+              </span>
+              <span>
+                trả lời sau tin nhắc <b className="text-pf-text">{fmt(f.remind_replied)}</b>
+              </span>
+              <span className="text-pf-faint">
+                kiểm tra trực tiếp: {fmt(f.stock_out)} vẫn hết · {fmt(f.stock_in)} đã có hàng · {fmt(f.stock_unknown)} không đọc được
+              </span>
+            </div>
+          )}
         </section>
         {ups.length > 0 && (
           <section className="grid gap-2 rounded-pf-card border border-pf-success/30 bg-pf-success/5 p-4 text-[12.5px]">
@@ -205,6 +249,13 @@ function Card({ t, todo }: { t: RsoTarget; todo: boolean }) {
         <div className="grid justify-items-end gap-1 text-[12px] text-pf-faint">
           <CrispLink href={t.ticket_link} />
           {t.sent_at && <span>Gửi {short(t.sent_at)}{t.read_at ? " · đã xem" : ""}</span>}
+          {t.reminder_sent_at && <span>Nhắc lại {short(t.reminder_sent_at)}{t.reminder_read_at ? " · đã xem" : ""}</span>}
+          {t.reminder_status === "approved" && <span className="text-pf-warn">Tin nhắc chờ gửi</span>}
+          {t.stock_state && (
+            <span className={t.stock_state === "out" ? "text-pf-danger" : t.stock_state === "in" ? "text-pf-success" : ""}>
+              Kiểm tra {short(t.stock_checked_at)}: {t.stock_state === "out" ? "vẫn hết hàng" : t.stock_state === "in" ? "đã có hàng" : "không đọc được"}
+            </span>
+          )}
           {t.review_asked_at && <span>Xin review {short(t.review_asked_at)}</span>}
           {t.app_review ? <span className="text-pf-success">{t.app_review}★</span> : null}
           {t.upgraded_at && (
@@ -228,7 +279,7 @@ function Card({ t, todo }: { t: RsoTarget; todo: boolean }) {
           <p className="whitespace-pre-wrap text-pf-body">{t.last_reply_text}</p>
         </div>
       )}
-      {(t.error || t.review_error) && <p className="text-[12px] text-pf-danger">{t.error || t.review_error}</p>}
+      {(t.error || t.review_error || t.reminder_error) && <p className="text-[12px] text-pf-danger">{t.error || t.review_error || t.reminder_error}</p>}
 
       {todo && heads && <MessageBox id={t.id} status={t.status} message={t.message ?? ""} />}
       {todo && review && (
@@ -237,7 +288,7 @@ function Card({ t, todo }: { t: RsoTarget; todo: boolean }) {
           <MessageBox id={t.id} status={t.review_status!} message={t.review_message ?? ""} review />
         </div>
       )}
-      {t.status === "sent" && <CaseButtons id={t.id} manual={t.stage === "manual"} />}
+      {t.status === "sent" && <CaseButtons id={t.id} manual={t.stage === "manual"} reminderFailed={t.reminder_status === "failed"} />}
     </article>
   );
 }
