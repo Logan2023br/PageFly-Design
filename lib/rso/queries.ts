@@ -8,6 +8,7 @@ import type { RsoTarget } from "./types";
 export const RSO_TABS = [
   { id: "todo", label: "Cần làm" },
   { id: "sent", label: "Đã gửi" },
+  { id: "reminded", label: "Đã nhắc lại" },
   { id: "upgraded", label: "Đã nâng cấp" },
   { id: "skipped", label: "Bị loại" },
   { id: "settings", label: "Cài đặt" },
@@ -74,12 +75,13 @@ export async function funnel(): Promise<Funnel> {
 }
 
 export async function tabCounts(): Promise<Record<RsoTab, number>> {
-  const { rows } = await (await db()).query<{ todo: number; sent: number; skipped: number; upgraded: number }>(`
+  const { rows } = await (await db()).query<{ todo: number; sent: number; skipped: number; upgraded: number; reminded: number }>(`
     select count(*) filter (where status in ('pending','failed') or review_status in ('pending','failed') or reminder_status = 'failed' or stage = 'manual'
                               or (stage = 'replied' and reply_intent in ('help','other','discontinued')))::int as todo,
            count(*) filter (where status = 'sent')::int as sent,
            count(*) filter (where status = 'skipped')::int as skipped,
-           count(*) filter (where upgraded_at is not null)::int as upgraded
+           count(*) filter (where upgraded_at is not null)::int as upgraded,
+           count(*) filter (where reminder_status in ('approved','sent','failed'))::int as reminded
       from rso_targets`);
   return { ...rows[0], settings: 0 };
 }
@@ -93,6 +95,8 @@ export async function listTargets(tab: RsoTab, q?: string): Promise<RsoTarget[]>
         ? "status = 'sent'"
         : tab === "upgraded"
           ? "upgraded_at is not null"
+          : tab === "reminded"
+            ? "reminder_status in ('approved','sent','failed')"
           : "status = 'skipped'";
   const args: unknown[] = [];
   let extra = "";
@@ -100,7 +104,7 @@ export async function listTargets(tab: RsoTab, q?: string): Promise<RsoTarget[]>
     args.push(`%${q.toLowerCase()}%`);
     extra = ` and (lower(store_domain) like $1 or lower(coalesce(store_name,'')) like $1)`;
   }
-  const order = tab === "sent" ? "sent_at desc" : tab === "upgraded" ? "upgraded_at desc" : tab === "todo" ? "visits desc" : "created_at desc";
+  const order = tab === "sent" ? "sent_at desc" : tab === "reminded" ? "reminder_sent_at desc nulls first, visits desc" : tab === "upgraded" ? "upgraded_at desc" : tab === "todo" ? "visits desc" : "created_at desc";
   const { rows } = await (await db()).query<RsoTarget>(`select * from rso_targets where ${where}${extra} order by ${order} limit 300`, args);
   return rows;
 }
