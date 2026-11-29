@@ -64,6 +64,13 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
     { key: "upgraded", label: "Đã nâng cấp", n: f.upgraded, of: f.sent, note: `${f.upgraded_organic} organic · ${f.upgraded_normal} thường${f.upgraded_mrr ? ` · +$${Math.round(f.upgraded_mrr)}` : ""}` },
     { key: "restocked", label: "Đã nhập hàng", n: f.restocked, of: f.checked },
     { key: "review_asked", label: "Đã xin review", n: f.review_asked, of: f.restocked },
+    {
+      key: "review_clicked",
+      label: "Đã click review",
+      n: f.review_clicked,
+      of: f.review_asked,
+      note: f.review_clicks > f.review_clicked ? `${fmt(f.review_clicks)} lượt click` : undefined,
+    },
     { key: "reviewed", label: "Đã review", n: f.reviewed, of: f.review_asked },
   ];
 
@@ -138,7 +145,7 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
           )}
         </section>
 
-        <section className="grid grid-cols-2 gap-px overflow-hidden rounded-pf-card border border-pf-border bg-pf-border sm:grid-cols-3 xl:grid-cols-9">
+        <section className="grid grid-cols-2 gap-px overflow-hidden rounded-pf-card border border-pf-border bg-pf-border sm:grid-cols-5 xl:grid-cols-10">
           {steps.map((s) => (
             <Link
               key={s.key}
@@ -290,6 +297,12 @@ function Card({ t, todo }: { t: RsoTarget; todo: boolean }) {
             </span>
           )}
           {t.review_asked_at && <span>Xin review {short(t.review_asked_at)}</span>}
+          {t.review_clicked_at && (
+            <span className="text-pf-success">
+              Đã click link review {short(t.review_clicked_at)}
+              {t.review_clicks > 1 ? ` (${t.review_clicks} lần)` : ""}
+            </span>
+          )}
           {t.app_review ? <span className="text-pf-success">{t.app_review}★</span> : null}
           {t.upgraded_at && (
             <span className="text-right text-pf-success">

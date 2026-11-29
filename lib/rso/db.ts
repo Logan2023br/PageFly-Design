@@ -83,6 +83,9 @@ alter table rso_targets add column if not exists reminder_message text;
 alter table rso_targets add column if not exists reminder_error text;
 alter table rso_targets add column if not exists reminder_sent_at timestamptz;
 alter table rso_targets add column if not exists reminder_read_at timestamptz;
+-- clicks on the review link (/rv/{id}) in the review request
+alter table rso_targets add column if not exists review_clicks int not null default 0;
+alter table rso_targets add column if not exists review_clicked_at timestamptz;
 create index if not exists rso_targets_domain on rso_targets (store_domain, created_at desc);
 create index if not exists rso_targets_status on rso_targets (status, created_at desc);
 create index if not exists rso_targets_sent on rso_targets (sent_at desc);

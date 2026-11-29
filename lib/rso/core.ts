@@ -16,6 +16,7 @@ import {
   ticketLink,
 } from "@/lib/storeSetUpsell/clients";
 import { connection } from "@/lib/storeSetUpsell/settings";
+import { upsellOrigin } from "@/lib/upsell/common";
 import { UpsellError } from "@/lib/upsell/types";
 import { readReply } from "./ai";
 import { db, getState, hasRsoDatabase, logEvent, setState } from "./db";
@@ -46,7 +47,10 @@ import { SKIP_REASONS, productNames, type RsoPage, type RsoTarget, type SkipCode
    ========================================================================== */
 
 const KIND = "out_of_stock_product";
-const REVIEW_URL = "https://apps.shopify.com/pagefly?#modal-show=ReviewListingModal";
+export const REVIEW_URL = "https://apps.shopify.com/pagefly?#modal-show=ReviewListingModal";
+/* The review link in our messages goes through /rv/{id}: the click is counted on
+   that store, then the customer lands on the App Store review form. */
+const reviewLink = (t: { id?: string }) => (t.id ? `${upsellOrigin()}/rv/${t.id}` : REVIEW_URL);
 const TICK_MS = 5 * 60_000;
 const SCAN_EVERY_MS = 60 * 60_000;
 const TRACK_EVERY_MS = 15 * 60_000;
@@ -198,13 +202,13 @@ function defaultNotify(t: Draft, cfg: RsoSettings): string {
   );
 }
 
-function defaultReview(t: Draft, cfg: RsoSettings): string {
+function defaultReview(t: Draft & { id?: string }, cfg: RsoSettings): string {
   const names = productNames(t.pages);
   const one = names.length === 1;
   return (
     `Hi **${storeName(t)}** 👋\n\n` +
     `**${cfg.sender_name}** here again — great news: ${one ? `**${q(names[0])}** is` : "the products on your pages are"} **back in stock**, so your ${one ? "page is" : "pages are"} fully shoppable again 🎉\n\n` +
-    `If PageFly has been helpful for your store, we'd really appreciate **a quick review** — it takes a minute:\n👉 ${REVIEW_URL}\n\n` +
+    `If PageFly has been helpful for your store, we'd really appreciate **a quick review** — it takes a minute:\n👉 ${reviewLink(t)}\n\n` +
     `It helps other merchants find us and means a lot to our team. Thanks so much, and wishing you a great season ahead!\n\n` +
     sign(cfg)
   );
@@ -235,7 +239,7 @@ export function composeReminder(t: Draft, still: PageStock[], cfg: RsoSettings):
   );
 }
 
-function fill(tpl: string, t: Pick<RsoTarget, "store_name" | "store_domain" | "pages" | "visits">, cfg: RsoSettings): string {
+function fill(tpl: string, t: Pick<RsoTarget, "store_name" | "store_domain" | "pages" | "visits"> & { id?: string }, cfg: RsoSettings): string {
   const first = t.pages[0];
   return tpl
     .replaceAll("{store_name}", t.store_name || t.store_domain.replace(".myshopify.com", ""))
@@ -244,11 +248,11 @@ function fill(tpl: string, t: Pick<RsoTarget, "store_name" | "store_domain" | "p
     .replaceAll("{pages}", t.pages.map((p) => q(p.title)).join(", "))
     .replaceAll("{visits}", (approx(t.visits) ?? String(t.visits)))
     .replaceAll("{page_link}", first ? `https://${t.store_domain}${first.path}` : "")
-    .replaceAll("{review_link}", REVIEW_URL);
+    .replaceAll("{review_link}", reviewLink(t));
 }
 
 export const composeNotify = (t: Draft, cfg: RsoSettings) => (cfg.notify_template.trim() ? fill(cfg.notify_template, t, cfg) : defaultNotify(t, cfg));
-export const composeReview = (t: Draft, cfg: RsoSettings) => (cfg.review_template.trim() ? fill(cfg.review_template, t, cfg) : defaultReview(t, cfg));
+export const composeReview = (t: Draft & { id?: string }, cfg: RsoSettings) => (cfg.review_template.trim() ? fill(cfg.review_template, t, cfg) : defaultReview(t, cfg));
 
 /* ---------------------------------------------------------------- scan */
 
@@ -670,7 +674,7 @@ export type JobState = {
    current form (nothing pending was sent; an admin's edit is sent with its
    approval, never stored while pending). Bump MSG_VERSION when the built-in
    messages change. */
-const MSG_VERSION = "crisp-v5";
+const MSG_VERSION = "crisp-v6-review-click";
 
 export async function refreshPendingMessages(): Promise<number> {
   if ((await getState<string>("msg_version")) === MSG_VERSION) return 0;
@@ -903,4 +907,19 @@ export async function startRemind(by: string): Promise<RemindState> {
     }
   })();
   return state;
+}
+
+/* ---------------------------------------------------------------- review click */
+
+/** A click on /rv/{id}: counted on the store (link previews are not clicks). */
+export async function recordReviewClick(id: string, ua: string | null): Promise<void> {
+  if (!/^\d{1,18}$/.test(id) || !hasRsoDatabase()) return;
+  if (ua && /bot|crawler|spider|preview|facebookexternalhit|slackbot|whatsapp|telegram|discord|curl|wget/i.test(ua)) return;
+  const pool = await db();
+  const { rowCount } = await pool.query(
+    `update rso_targets set review_clicks = review_clicks + 1, review_clicked_at = coalesce(review_clicked_at, now()), updated_at = now()
+      where id = $1 and review_asked_at is not null`,
+    [id],
+  );
+  if (rowCount) await logEvent(pool, id, "review_clicked", "customer");
 }
