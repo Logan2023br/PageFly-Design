@@ -86,8 +86,25 @@ export async function tabCounts(): Promise<Record<RsoTab, number>> {
   return { ...rows[0], settings: 0 };
 }
 
-export async function listTargets(tab: RsoTab, q?: string): Promise<RsoTarget[]> {
-  const where =
+/** Each count on the screen as a list: clicking a count shows its stores below. */
+export const FUNNEL_FILTERS = {
+  found: { label: "Tìm thấy", where: "status <> 'skipped'", order: "created_at desc" },
+  sent: { label: "Đã gửi", where: "sent_at is not null", order: "sent_at desc" },
+  read: { label: "Đã xem", where: "read_at is not null", order: "read_at desc" },
+  replied: { label: "Khách trả lời", where: "replied_at is not null", order: "last_reply_at desc nulls last" },
+  reminded: { label: "Đã nhắc lại", where: "reminder_status in ('approved','sent','failed')", order: "reminder_sent_at desc nulls first, visits desc" },
+  upgraded: { label: "Đã nâng cấp", where: "upgraded_at is not null", order: "upgraded_at desc" },
+  restocked: { label: "Đã nhập hàng", where: "restocked_at is not null", order: "restocked_at desc" },
+  review_asked: { label: "Đã xin review", where: "review_asked_at is not null", order: "review_asked_at desc" },
+  reviewed: { label: "Đã review", where: "reviewed_at is not null", order: "reviewed_at desc" },
+} as const;
+export type FunnelFilter = keyof typeof FUNNEL_FILTERS;
+export const isFunnelFilter = (x: unknown): x is FunnelFilter => typeof x === "string" && Object.hasOwn(FUNNEL_FILTERS, x);
+
+export async function listTargets(tab: RsoTab, q?: string, filter?: FunnelFilter): Promise<RsoTarget[]> {
+  const where = filter
+    ? FUNNEL_FILTERS[filter].where
+    :
     tab === "todo"
       ? `(status in ('pending','failed','approved') or review_status in ('pending','failed','approved') or reminder_status = 'failed' or stage = 'manual'
           or (stage = 'replied' and reply_intent in ('help','other','discontinued')))`
@@ -104,7 +121,7 @@ export async function listTargets(tab: RsoTab, q?: string): Promise<RsoTarget[]>
     args.push(`%${q.toLowerCase()}%`);
     extra = ` and (lower(store_domain) like $1 or lower(coalesce(store_name,'')) like $1)`;
   }
-  const order = tab === "sent" ? "sent_at desc" : tab === "reminded" ? "reminder_sent_at desc nulls first, visits desc" : tab === "upgraded" ? "upgraded_at desc" : tab === "todo" ? "visits desc" : "created_at desc";
+  const order = filter ? FUNNEL_FILTERS[filter].order : tab === "sent" ? "sent_at desc" : tab === "reminded" ? "reminder_sent_at desc nulls first, visits desc" : tab === "upgraded" ? "upgraded_at desc" : tab === "todo" ? "visits desc" : "created_at desc";
   const { rows } = await (await db()).query<RsoTarget>(`select * from rso_targets where ${where}${extra} order by ${order} limit 300`, args);
   return rows;
 }
