@@ -205,6 +205,10 @@ function defaultNotify(t: Draft, cfg: RsoSettings): string {
   );
 }
 
+/* The link hidden behind words — Crisp renders [text](url), not bold inside or around it */
+const reviewButton = (t: { id?: string }, where: ReviewWhere) =>
+  `[⭐⭐⭐⭐⭐ Leave feedback for PageFly${where === "trustpilot" ? " on Trustpilot" : ""}](${reviewLink(t)})`;
+
 function defaultReview(t: Draft & { id?: string }, cfg: RsoSettings, where: ReviewWhere): string {
   const names = productNames(t.pages);
   const one = names.length === 1;
@@ -212,8 +216,8 @@ function defaultReview(t: Draft & { id?: string }, cfg: RsoSettings, where: Revi
     `Hi **${storeName(t)}** 👋\n\n` +
     `**${cfg.sender_name}** here again — great news: ${one ? `**${q(names[0])}** is` : "the products on your pages are"} **back in stock**, so your ${one ? "page is" : "pages are"} fully shoppable again 🎉\n\n` +
     (where === "trustpilot"
-      ? `Thank you again for your review of PageFly on the Shopify App Store 💜 If you have a minute, we'd really appreciate **a quick review on Trustpilot** too:\n👉 ${reviewLink(t)}\n\n`
-      : `If PageFly has been helpful for your store, we'd really appreciate **a quick review** — it takes a minute:\n👉 ${reviewLink(t)}\n\n`) +
+      ? `Thank you again for your review of PageFly on the Shopify App Store 💜 If you have a minute, we'd really appreciate **a quick review on Trustpilot** too:\n\n${reviewButton(t, "trustpilot")}\n\n`
+      : `If PageFly has been helpful for your store, we'd really appreciate **a quick review** — it takes a minute:\n\n${reviewButton(t, "shopify")}\n\n`) +
     `It helps other merchants find us and means a lot to our team. Thanks so much, and wishing you a great season ahead!\n\n` +
     sign(cfg)
   );
@@ -253,7 +257,9 @@ function fill(tpl: string, t: Pick<RsoTarget, "store_name" | "store_domain" | "p
     .replaceAll("{pages}", t.pages.map((p) => q(p.title)).join(", "))
     .replaceAll("{visits}", (approx(t.visits) ?? String(t.visits)))
     .replaceAll("{page_link}", first ? `https://${t.store_domain}${first.path}` : "")
-    .replaceAll("{review_link}", reviewLink(t));
+    /* a link the template wrote itself ([…]({review_link})) keeps its words; a bare one gets ours */
+    .replaceAll("({review_link})", `(${reviewLink(t)})`)
+    .replaceAll("{review_link}", reviewButton(t, "shopify"));
 }
 
 export const composeNotify = (t: Draft, cfg: RsoSettings) => (cfg.notify_template.trim() ? fill(cfg.notify_template, t, cfg) : defaultNotify(t, cfg));
