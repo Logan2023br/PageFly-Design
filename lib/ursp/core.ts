@@ -9,6 +9,7 @@ import {
   addSegment,
   removeSegment,
   conversationMessages,
+  type CrispMessage,
   crispSender,
   customerMeta,
   resolveConversation,
@@ -977,14 +978,10 @@ async function sendOne(t: UrspTarget, cfg: UrspSettings, actor: string): Promise
     /* Recap: the support ticket itself. Active: the customer's last
        conversation, when they have one — else a new one, below. */
     if (sid) {
-      /* support may be mid-chat there: wait for it to go quiet */
-      const msgs = await conversationMessages(sid);
-      const lastAt = Math.max(0, ...msgs.map((m) => Number(m.timestamp) || 0));
-      if (cfg.quiet_minutes > 0 && Date.now() - lastAt < cfg.quiet_minutes * 60_000) {
-        await p.query("update ursp_targets set status = 'approved', wait_until = $2, updated_at = now() where id = $1", [
-          t.id,
-          new Date(lastAt + cfg.quiet_minutes * 60_000).toISOString(),
-        ]);
+      /* support may be mid-chat there: wait until it is over */
+      const wait = busyUntil(await conversationMessages(sid), cfg);
+      if (wait) {
+        await p.query("update ursp_targets set status = 'approved', wait_until = $2, updated_at = now() where id = $1", [t.id, wait]);
         return;
       }
       await sendInConversation(sid, text, sender);
@@ -1023,6 +1020,23 @@ async function sendOne(t: UrspTarget, cfg: UrspSettings, actor: string): Promise
       await logEvent(c, t.id, "send_failed", actor, { error: errText(err).slice(0, 300) });
     });
   }
+}
+
+/**
+ * When a message may go into a support conversation, or null = now. Not while
+ * support is mid-chat there: anything (a message or a note) in the last
+ * quiet_minutes, or the customer's last message still unanswered — the offer
+ * would land between their question and our answer.
+ */
+function busyUntil(msgs: CrispMessage[], cfg: UrspSettings): string | null {
+  const quiet = Math.max(cfg.quiet_minutes, 0) * 60_000;
+  const lastAt = Math.max(0, ...msgs.map((m) => Number(m.timestamp) || 0));
+  if (quiet > 0 && Date.now() - lastAt < quiet) return new Date(lastAt + quiet).toISOString();
+  const said = msgs.filter((m) => m.type === "text" || m.type === "file");
+  const lastUser = Math.max(0, ...said.filter((m) => m.from === "user").map((m) => Number(m.timestamp) || 0));
+  const lastOp = Math.max(0, ...said.filter((m) => m.from === "operator").map((m) => Number(m.timestamp) || 0));
+  if (lastUser > lastOp) return new Date(Date.now() + Math.max(quiet, 30 * 60_000)).toISOString();
+  return null;
 }
 
 /** Approved messages whose time has come, a few at a time; each claimed so two runs never send one twice. */
@@ -1229,12 +1243,9 @@ async function sendFollowups(cfg: UrspSettings): Promise<{ sent: number; errors:
         await skip(t.id);
         continue;
       }
-      const lastAt = Math.max(0, ...msgs.map((m) => Number(m.timestamp) || 0));
-      if (cfg.quiet_minutes > 0 && Date.now() - lastAt < cfg.quiet_minutes * 60_000) {
-        await p.query("update ursp_targets set followup_status = 'approved', wait_until = $2, updated_at = now() where id = $1", [
-          t.id,
-          new Date(lastAt + cfg.quiet_minutes * 60_000).toISOString(),
-        ]);
+      const wait = busyUntil(msgs, cfg);
+      if (wait) {
+        await p.query("update ursp_targets set followup_status = 'approved', wait_until = $2, updated_at = now() where id = $1", [t.id, wait]);
         continue;
       }
       /* marked dev / bad-review, or reviewed the app 5★, since: no reminder */
@@ -1381,8 +1392,11 @@ export async function trackOne(t: UrspTarget, cfg: UrspSettings, opts: { force?:
               errors.push(`Slack: ${errText(err)}`);
             }
           }
-          /* the first reply: Logan is called in, once */
-          if (!t.mentioned_at) {
+          /* the first reply to the offer: Logan is called in, once. Not for
+             "other" — the customer carrying on the support chat (another
+             question, a bug) is not an answer to the offer, and a note there
+             would cut into the conversation */
+          if (!t.mentioned_at && read.intent !== "other") {
             const who = await crispSender(cfg.sender_name, "");
             await sendNote(
               t.session_id,
