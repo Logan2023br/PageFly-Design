@@ -48,6 +48,9 @@ import { SKIP_REASONS, productNames, type RsoPage, type RsoTarget, type SkipCode
 
 const KIND = "out_of_stock_product";
 export const REVIEW_URL = "https://apps.shopify.com/pagefly?#modal-show=ReviewListingModal";
+/** for a store that already reviewed the app (≥4★): a review on Trustpilot instead */
+export const TRUSTPILOT_URL = "https://www.trustpilot.com/review/pagefly.io";
+export type ReviewWhere = "shopify" | "trustpilot";
 /* The review link in our messages goes through /rv/{id}: the click is counted on
    that store, then the customer lands on the App Store review form. */
 const reviewLink = (t: { id?: string }) => (t.id ? `${upsellOrigin()}/rv/${t.id}` : REVIEW_URL);
@@ -202,13 +205,15 @@ function defaultNotify(t: Draft, cfg: RsoSettings): string {
   );
 }
 
-function defaultReview(t: Draft & { id?: string }, cfg: RsoSettings): string {
+function defaultReview(t: Draft & { id?: string }, cfg: RsoSettings, where: ReviewWhere): string {
   const names = productNames(t.pages);
   const one = names.length === 1;
   return (
     `Hi **${storeName(t)}** 👋\n\n` +
     `**${cfg.sender_name}** here again — great news: ${one ? `**${q(names[0])}** is` : "the products on your pages are"} **back in stock**, so your ${one ? "page is" : "pages are"} fully shoppable again 🎉\n\n` +
-    `If PageFly has been helpful for your store, we'd really appreciate **a quick review** — it takes a minute:\n👉 ${reviewLink(t)}\n\n` +
+    (where === "trustpilot"
+      ? `Thank you again for your review of PageFly on the Shopify App Store 💜 If you have a minute, we'd really appreciate **a quick review on Trustpilot** too:\n👉 ${reviewLink(t)}\n\n`
+      : `If PageFly has been helpful for your store, we'd really appreciate **a quick review** — it takes a minute:\n👉 ${reviewLink(t)}\n\n`) +
     `It helps other merchants find us and means a lot to our team. Thanks so much, and wishing you a great season ahead!\n\n` +
     sign(cfg)
   );
@@ -252,7 +257,10 @@ function fill(tpl: string, t: Pick<RsoTarget, "store_name" | "store_domain" | "p
 }
 
 export const composeNotify = (t: Draft, cfg: RsoSettings) => (cfg.notify_template.trim() ? fill(cfg.notify_template, t, cfg) : defaultNotify(t, cfg));
-export const composeReview = (t: Draft & { id?: string }, cfg: RsoSettings) => (cfg.review_template.trim() ? fill(cfg.review_template, t, cfg) : defaultReview(t, cfg));
+/* {review_link} is /rv/{id} either way: it goes on to the App Store or Trustpilot by review_where */
+export const composeReview = (t: Draft & { id?: string }, cfg: RsoSettings, where: ReviewWhere = "shopify") =>
+  /* the saved template speaks of the App Store: on Trustpilot, the default */
+  cfg.review_template.trim() && where === "shopify" ? fill(cfg.review_template, t, cfg) : defaultReview(t, cfg, where);
 
 /* ---------------------------------------------------------------- scan */
 
@@ -382,7 +390,7 @@ function sentNote(t: RsoTarget, kind: Kind, cfg: RsoSettings): string {
   const still = (t.stock_detail ?? []).flatMap((p) => p.out);
   const what =
     kind === "review"
-      ? "sent the review request (the store restocked)"
+      ? `sent the review request${t.review_where === "trustpilot" ? " on Trustpilot (they already reviewed the app)" : ""} (the store restocked)`
       : kind === "reminder"
         ? `followed up: the PageFly page is still out of stock (${(still.length ? still : productNames(t.pages)).join(", ")}) — asked them to prioritize restocking`
         : `told the customer a product on their PageFly page is out of stock: ${productNames(t.pages).join(", ")}`;
@@ -566,7 +574,9 @@ export async function track(t: RsoTarget, cfg: RsoSettings): Promise<void> {
 async function askReviewOrClose(t: RsoTarget, cfg: RsoSettings, pool: Awaited<ReturnType<typeof db>>): Promise<void> {
   const stars = t.reviewed_before ? 5 : await appReview(t.store_domain, t.email);
   const unhappy = t.mood === "unhappy" || t.reply_intent === "decline" || t.stage === "stopped";
-  if (unhappy || (stars ?? 0) > 0) {
+  /* already reviewed the app: ≥4★ → asked on Trustpilot; under 4★ → not asked */
+  const where: ReviewWhere = (stars ?? 0) >= 4 ? "trustpilot" : "shopify";
+  if (unhappy || ((stars ?? 0) > 0 && (stars ?? 0) < 4)) {
     await pool.query(
       `update rso_targets set stage = 'restocked_no_ask', restocked_at = coalesce(restocked_at, now()), checked_at = now(), app_review = $2, updated_at = now() where id = $1`,
       [t.id, stars],
@@ -576,10 +586,10 @@ async function askReviewOrClose(t: RsoTarget, cfg: RsoSettings, pool: Awaited<Re
   }
   await pool.query(
     `update rso_targets set stage = 'restocked', restocked_at = coalesce(restocked_at, now()), checked_at = now(),
-            review_status = $2, review_message = $3, updated_at = now() where id = $1`,
-    [t.id, cfg.mode === "auto" ? "approved" : "pending", composeReview(t, cfg)],
+            review_status = $2, review_message = $3, review_where = $4, app_review = coalesce($5, app_review), updated_at = now() where id = $1`,
+    [t.id, cfg.mode === "auto" ? "approved" : "pending", composeReview(t, cfg, where), where, stars && stars > 0 ? stars : null],
   );
-  await logEvent(pool, t.id, "restocked", "system");
+  await logEvent(pool, t.id, "restocked", "system", where === "trustpilot" ? { review: "trustpilot", stars } : null);
 }
 
 export async function check(cfg: RsoSettings): Promise<{ restocked: number; still: number; reviewed: number }> {
@@ -609,7 +619,17 @@ export async function check(cfg: RsoSettings): Promise<{ restocked: number; stil
       }
     }
   }
-  const { rows: asked } = await pool.query<RsoTarget>(`select * from rso_targets where stage = 'review_asked' order by review_asked_at limit 100`);
+  /* restocked lately and left unasked because they had reviewed the app ≥4★: asked on Trustpilot now, once */
+  const { rows: tp } = await pool.query<RsoTarget>(
+    `select * from rso_targets where status = 'sent' and stage = 'restocked_no_ask' and review_status is null and review_where is null
+        and coalesce(app_review, 0) >= 4 and coalesce(mood, '') <> 'unhappy' and coalesce(reply_intent, '') <> 'decline'
+        and restocked_at > now() - interval '14 days' order by restocked_at desc limit 100`,
+  );
+  for (const t of tp) await askReviewOrClose(t, cfg, pool);
+  /* an App Store review is how the ask is seen answered — not for a Trustpilot ask: they had one already */
+  const { rows: asked } = await pool.query<RsoTarget>(
+    `select * from rso_targets where stage = 'review_asked' and review_where is distinct from 'trustpilot' order by review_asked_at limit 100`,
+  );
   for (const t of asked) {
     const stars = await appReview(t.store_domain, t.email);
     if ((stars ?? 0) > 0) {
@@ -683,7 +703,7 @@ export async function refreshPendingMessages(): Promise<number> {
   const { rows } = await pool.query<RsoTarget>(`select * from rso_targets where status = 'pending' or review_status = 'pending'`);
   for (const t of rows) {
     if (t.status === "pending") await pool.query(`update rso_targets set message = $2 where id = $1`, [t.id, composeNotify(t, cfg)]);
-    if (t.review_status === "pending") await pool.query(`update rso_targets set review_message = $2 where id = $1`, [t.id, composeReview(t, cfg)]);
+    if (t.review_status === "pending") await pool.query(`update rso_targets set review_message = $2 where id = $1`, [t.id, composeReview(t, cfg, t.review_where === "trustpilot" ? "trustpilot" : "shopify")]);
   }
   await setState("msg_version", MSG_VERSION);
   return rows.length;
@@ -912,14 +932,18 @@ export async function startRemind(by: string): Promise<RemindState> {
 /* ---------------------------------------------------------------- review click */
 
 /** A click on /rv/{id}: counted on the store (link previews are not clicks). */
-export async function recordReviewClick(id: string, ua: string | null): Promise<void> {
-  if (!/^\d{1,18}$/.test(id) || !hasRsoDatabase()) return;
-  if (ua && /bot|crawler|spider|preview|facebookexternalhit|slackbot|whatsapp|telegram|discord|curl|wget/i.test(ua)) return;
+/** Counts the click (not a link preview) and says where it goes on to: the App Store or Trustpilot. */
+export async function recordReviewClick(id: string, ua: string | null): Promise<string> {
+  if (!/^\d{1,18}$/.test(id) || !hasRsoDatabase()) return REVIEW_URL;
   const pool = await db();
+  const { rows } = await pool.query<{ review_where: string | null }>("select review_where from rso_targets where id = $1", [id]);
+  const to = rows[0]?.review_where === "trustpilot" ? TRUSTPILOT_URL : REVIEW_URL;
+  if (!rows.length || (ua && /bot|crawler|spider|preview|facebookexternalhit|slackbot|whatsapp|telegram|discord|curl|wget/i.test(ua))) return to;
   const { rowCount } = await pool.query(
     `update rso_targets set review_clicks = review_clicks + 1, review_clicked_at = coalesce(review_clicked_at, now()), updated_at = now()
       where id = $1 and review_asked_at is not null`,
     [id],
   );
-  if (rowCount) await logEvent(pool, id, "review_clicked", "customer");
+  if (rowCount) await logEvent(pool, id, "review_clicked", "customer", { to: rows[0].review_where ?? "shopify" });
+  return to;
 }

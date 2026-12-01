@@ -108,6 +108,8 @@ export type RsoTarget = {
   reminder_error: string | null;
   reminder_sent_at: string | null;
   reminder_read_at: string | null;
+  /** where the review request points: shopify | trustpilot (already reviewed the app ≥4★) */
+  review_where: string | null;
   review_clicks: number;
   review_clicked_at: string | null;
   created_at: string;

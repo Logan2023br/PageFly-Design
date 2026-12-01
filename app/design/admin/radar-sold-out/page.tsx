@@ -120,7 +120,7 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
     <AdminShell
       current="rso"
       title="Radar Sold Out"
-      subtitle="Radar AC2 báo page PageFly đang bán sản phẩm hết hàng → nhắc khách trên Crisp → khách nhập hàng → xin App Store review. Haiku đọc phản hồi của khách."
+      subtitle="Radar AC2 báo page PageFly đang bán sản phẩm hết hàng → nhắc khách trên Crisp → khách nhập hàng → xin App Store review (đã review App Store ≥4★ thì xin Trustpilot). Haiku đọc phản hồi của khách."
       actions={<RunControls on={run.on} />}
     >
       <div className="grid gap-4">
@@ -296,7 +296,7 @@ function Card({ t, todo }: { t: RsoTarget; todo: boolean }) {
               Kiểm tra {short(t.stock_checked_at)}: {t.stock_state === "out" ? "vẫn hết hàng" : t.stock_state === "in" ? "đã có hàng" : "không đọc được"}
             </span>
           )}
-          {t.review_asked_at && <span>Xin review {short(t.review_asked_at)}</span>}
+          {t.review_asked_at && <span>Xin review{t.review_where === "trustpilot" ? " Trustpilot" : ""} {short(t.review_asked_at)}</span>}
           {t.review_clicked_at && (
             <span className="text-pf-success">
               Đã click link review {short(t.review_clicked_at)}
@@ -330,7 +330,7 @@ function Card({ t, todo }: { t: RsoTarget; todo: boolean }) {
       {todo && heads && <MessageBox id={t.id} status={t.status} message={t.message ?? ""} />}
       {todo && review && (
         <div className="grid gap-1">
-          <span className="text-[12px] font-semibold text-pf-success">Store đã nhập hàng — tin xin review</span>
+          <span className="text-[12px] font-semibold text-pf-success">Store đã nhập hàng — tin xin review{t.review_where === "trustpilot" ? " Trustpilot (đã review App Store)" : ""}</span>
           <MessageBox id={t.id} status={t.review_status!} message={t.review_message ?? ""} review />
         </div>
       )}
