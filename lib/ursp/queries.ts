@@ -16,7 +16,6 @@ export const URSP_TABS = [
   { id: "queue", label: "Chờ gửi" },
   { id: "sent", label: "Đã gửi" },
   { id: "agreed", label: "Khách đồng ý" },
-  { id: "other_reply", label: "Phản hồi khác" },
   { id: "working", label: "Đang xử lý" },
   { id: "done", label: "Đã xử lý" },
   { id: "closed", label: "Kết thúc" },
@@ -29,8 +28,9 @@ export const URSP_TABS = [
 ] as const;
 export type UrspTab = (typeof URSP_TABS)[number]["id"];
 
-/* "replied" is no tab of its own any more (Khách đồng ý + Phản hồi khác), but still the count and the sheet's list */
-export const TAB_SQL: Record<Exclude<UrspTab, "overview" | "settings"> | "replied", string> = {
+/* "replied" is no tab of its own any more, but still the count and the sheet's list. "other_reply" no
+   tab either: a reply that is not a yes goes to Đã bỏ qua on its own (Khách không quan tâm) */
+export const TAB_SQL: Record<Exclude<UrspTab, "overview" | "settings"> | "replied" | "other_reply", string> = {
   queue: "(t.status in ('pending', 'approved', 'sending', 'failed') or t.followup_status in ('pending', 'approved', 'sending', 'failed'))",
   sent: "t.status = 'sent'",
   /* the inbox: replies no one has taken up or let go yet */
@@ -299,8 +299,6 @@ export async function tabCounts(): Promise<Record<string, number>> {
             count(*) filter (where ${TAB_SQL.replied} and t.variant = 'B')::int as replied_b,
             count(*) filter (where ${TAB_SQL.agreed} and t.variant = 'A')::int as agreed_a,
             count(*) filter (where ${TAB_SQL.agreed} and t.variant = 'B')::int as agreed_b,
-            count(*) filter (where ${TAB_SQL.other_reply} and t.variant = 'A')::int as other_reply_a,
-            count(*) filter (where ${TAB_SQL.other_reply} and t.variant = 'B')::int as other_reply_b,
             count(*) filter (where t.status = 'sent' and t.replied_at is not null and t.done_at is null and t.dismissed_at is null and t.working_at is null)::int as replied_open
        from ursp_targets t`,
   );

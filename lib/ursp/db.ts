@@ -239,6 +239,16 @@ begin
      where followup_status in ('pending', 'approved', 'failed') and followup_message is not null;
   end if;
 end $$;
+/* once, 2026-12-01: Phản hồi khác is gone — the replies there that are not a yes go to Đã bỏ qua */
+do $$
+begin
+  if not exists (select 1 from ursp_state where key = '_once_other_reply_dismissed_20261201') then
+    insert into ursp_state (key, value) values ('_once_other_reply_dismissed_20261201', 'true'::jsonb);
+    update ursp_targets set dismissed_at = now(), dismissed_by = 'system', dismiss_reason = 'Khách không quan tâm', updated_at = now()
+     where status = 'sent' and replied_at is not null and working_at is null and done_at is null and dismissed_at is null
+       and coalesce(reply_intent, '') <> 'agree';
+  end if;
+end $$;
 /* once: the cases cancelled into the short-lived Đã huỷ list go to Đã bỏ qua, where a cancel now leads */
 do $$
 begin

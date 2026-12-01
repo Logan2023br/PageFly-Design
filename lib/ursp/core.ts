@@ -1022,6 +1022,8 @@ async function sendOne(t: UrspTarget, cfg: UrspSettings, actor: string): Promise
   }
 }
 
+const NOT_INTERESTED = "Khách không quan tâm";
+
 /**
  * When a message may go into a support conversation, or null = now. Not while
  * support is mid-chat there: anything (a message or a note) in the last
@@ -1375,6 +1377,18 @@ export async function trackOne(t: UrspTarget, cfg: UrspSettings, opts: { force?:
           const read = await readReply([t.message, t.followup_message].filter(Boolean).join("\n\n---\n\n"), text);
           Object.assign(patch, { reply_intent: read.intent, mood: read.mood, mood_note: read.note || null, classified_at: new Date().toISOString() });
           events.push(["classified", { intent: read.intent, mood: read.mood, by: read.by }]);
+          /* not a yes (no thanks, a question, the support chat carrying on): no
+             inbox for it — straight to Đã bỏ qua, as not interested. A later yes
+             brings it back, when it was let go here and not by someone */
+          if (!t.working_at && !t.done_at) {
+            if (read.intent !== "agree" && !t.dismissed_at) {
+              Object.assign(patch, { dismissed_at: new Date().toISOString(), dismissed_by: "system", dismiss_reason: NOT_INTERESTED });
+              events.push(["dismissed", { reason: NOT_INTERESTED, intent: read.intent }]);
+            } else if (read.intent === "agree" && t.dismissed_at && t.dismissed_by === "system") {
+              Object.assign(patch, { dismissed_at: null, dismissed_by: null, dismiss_reason: null });
+              events.push(["undismissed", { by: "system", intent: read.intent }]);
+            }
+          }
           /* the segment marks the ones who said yes — not everyone who was sent the offer */
           if (read.intent === "agree" && cfg.crisp_segment.trim()) {
             await addSegment(t.session_id, cfg.crisp_segment.trim()).catch(() => undefined);
@@ -1392,11 +1406,10 @@ export async function trackOne(t: UrspTarget, cfg: UrspSettings, opts: { force?:
               errors.push(`Slack: ${errText(err)}`);
             }
           }
-          /* the first reply to the offer: Logan is called in, once. Not for
-             "other" — the customer carrying on the support chat (another
-             question, a bug) is not an answer to the offer, and a note there
-             would cut into the conversation */
-          if (!t.mentioned_at && read.intent !== "other") {
+          /* the first yes: Logan is called in, once. Nothing else is — the
+             rest went to Đã bỏ qua, and a note for the support chat carrying
+             on (another question, a bug) would only cut into it */
+          if (!t.mentioned_at && read.intent === "agree") {
             const who = await crispSender(cfg.sender_name, "");
             await sendNote(
               t.session_id,

@@ -252,12 +252,6 @@ export default async function UrspPage(props: PageProps<"/design/admin/responsiv
               >
                 {t.label}
                 {n !== undefined && <span className="rounded-pf-pill bg-pf-card-hi px-1.5 text-[11px] text-pf-muted">{n}</span>}
-                {(t.id === "sent" || t.id === "agreed" || t.id === "other_reply") && (
-                  <span className="text-[11px] font-normal text-pf-faint">
-                    <span className="text-pf-primary-hi">A {counts[`${t.id}_a`] ?? 0}</span> ·{" "}
-                    <span className="text-pf-success">B {counts[`${t.id}_b`] ?? 0}</span>
-                  </span>
-                )}
                 {t.id === "queue" && counts.pending > 0 && (
                   <span className="rounded-pf-pill bg-pf-primary/15 px-1.5 text-[11px] text-pf-primary-hi">{counts.pending} chờ duyệt</span>
                 )}
@@ -400,7 +394,7 @@ function Filters({ tab, f }: { tab: UrspTab; f: UrspFilters }) {
           ))}
         </select>
       )}
-      {(tab === "agreed" || tab === "other_reply" || tab === "working" || tab === "done" || tab === "closed" || tab === "upgraded" || tab === "review5" || tab === "dismissed" || tab === "sent") && (
+      {(tab === "agreed" || tab === "working" || tab === "done" || tab === "closed" || tab === "upgraded" || tab === "review5" || tab === "dismissed" || tab === "sent") && (
         <>
           <select name="variant" defaultValue={f.variant ?? ""} className={`${FIELD} w-[150px]!`} aria-label="Bản tin">
             <option value="">Mọi bản tin</option>
@@ -503,10 +497,10 @@ function SegmentPanel({ seg, s, href }: { seg: Segment; s: SegmentStats; href: (
   const funnel: { label: string; n: number; tab?: string; extra?: Record<string, string> }[] = [
     { label: "Đã xem", n: s.read },
     { label: "Đã nhắc lại (xem mà chưa reply)", n: s.followup_sent },
-    { label: "Phản hồi", n: s.replied, tab: "other_reply" },
-    { label: "Phản hồi sau nhắc lại", n: s.replied_after_followup, tab: "other_reply" },
+    { label: "Phản hồi", n: s.replied },
+    { label: "Phản hồi sau nhắc lại", n: s.replied_after_followup },
     { label: "Đồng ý", n: s.agree, tab: "agreed" },
-    { label: "Từ chối", n: s.decline, tab: "other_reply", extra: { intent: "decline" } },
+    { label: "Từ chối", n: s.decline, tab: "dismissed", extra: { intent: "decline" } },
     { label: "Đã xử lý xong", n: s.done, tab: "done" },
     { label: "Nâng cấp", n: s.upgraded },
     { label: "Review 5★", n: s.reviewed },
