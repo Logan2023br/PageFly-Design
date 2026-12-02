@@ -311,7 +311,10 @@ export function composeMessage(
   cfg: UrspSettings,
   variant: string | null = null,
 ): string {
-  const b = variant === "B";
+  /* B won the A/B test: every message is B's — the reminder of a store that got A too.
+     `variant` stays on the row, so the test's numbers stay as they were. */
+  void variant;
+  const b = true;
   const tpl =
     segment === "followup"
       ? (b ? cfg.followup_template_b : cfg.followup_template).trim() || (b ? DEFAULT_FOLLOWUP_B : DEFAULT_FOLLOWUP)
@@ -452,11 +455,10 @@ async function blockedBy(cfg: UrspSettings, email: string | null, sid: string | 
 export type AbMode = "split" | "A" | "B";
 export const abMode = (cfg: UrspSettings): AbMode => (cfg.ab_split === 1 ? "split" : cfg.ab_split === 2 ? "B" : "A");
 
-/** The message a new store gets: its half while the test runs, else the one kept. */
-const pickVariant = (cfg: UrspSettings, segment: Segment): Promise<"A" | "B"> | "A" | "B" => {
-  const m = abMode(cfg);
-  return m === "split" ? balancedVariant(segment) : m;
-};
+/** The message a new store gets. The A/B test is over — B won (2026-12-02):
+    every store gets B, whatever ab_split says. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const pickVariant = (_cfg: UrspSettings, _segment: Segment): "B" => "B";
 
 /**
  * Dừng A/B test — keep one message ("A" or "B") for every store from now
@@ -467,6 +469,8 @@ const pickVariant = (cfg: UrspSettings, segment: Segment): Promise<"A" | "B"> | 
  */
 export async function setAbMode(mode: AbMode, by: string): Promise<{ mode: AbMode; moved: number }> {
   if (mode !== "split" && mode !== "A" && mode !== "B") throw new UpsellError("mode: split, A hoặc B.", 422);
+  if ((mode as string) !== "B") throw new UpsellError("A/B test đã kết thúc — bản B thắng, chỉ gửi bản B.", 409);
+  mode = mode as AbMode;
   const cfg = await saveUrspSettings({ ab_split: mode === "split" ? 1 : mode === "B" ? 2 : 0 });
   let moved = 0;
   if (mode !== "split") {

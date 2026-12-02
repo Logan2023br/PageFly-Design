@@ -35,7 +35,7 @@ export const URSP_DEFAULTS = {
   active_template_b: "",
   followup_template_b: "",
   /** 1: every new store that qualifies joins the A/B half with fewer stores of its segment; 0: all A (test stopped on A); 2: all B */
-  ab_split: 1,
+  ab_split: 2,
   active_subject: "Free responsive check for your store pages",
   /** a store with more published pages than this gets no message */
   max_published_pages: 10,

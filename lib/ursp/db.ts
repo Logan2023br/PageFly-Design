@@ -239,6 +239,20 @@ begin
      where followup_status in ('pending', 'approved', 'failed') and followup_message is not null;
   end if;
 end $$;
+/* once, 2026-12-02: B won the A/B test — every store gets B from now on; the
+   ones still waiting on A are moved to B, their message written again when it goes */
+do $$
+begin
+  if not exists (select 1 from ursp_state where key = '_once_only_b_20261202') then
+    insert into ursp_state (key, value) values ('_once_only_b_20261202', 'true'::jsonb);
+    insert into ursp_settings (key, value) values ('ab_split', '2'::jsonb)
+      on conflict (key) do update set value = '2'::jsonb, updated_at = now();
+    update ursp_targets set variant = 'B', message = null, updated_at = now()
+     where variant = 'A' and status in ('approved', 'failed');
+    update ursp_targets set followup_message = null, updated_at = now()
+     where followup_status in ('approved', 'failed');
+  end if;
+end $$;
 /* once, 2026-12-02: the campaign runs on through December — the end moves
    to 31/12, and the message follows the season by itself (lib/ursp/core.ts
    SEASON). A saved template that still speaks of Black Friday is cleared, so
