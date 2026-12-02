@@ -230,7 +230,7 @@ export default async function UrspPage(props: PageProps<"/design/admin/responsiv
     <AdminShell
       current="ursp"
       title="Upsell Responsive"
-      subtitle="Mùa BFMC: Logan mời khách review responsive mọi page + chỉnh sửa miễn phí. Phân khúc Recap (ticket support mới) và Active (store hoạt động hôm nay)."
+      subtitle="Mùa Holiday (tới hết 31/12): Logan mời khách review responsive mọi page + chỉnh sửa miễn phí. Phân khúc Recap (ticket support mới) và Active (store hoạt động hôm nay)."
       actions={
         <div className="flex flex-wrap items-start gap-2">
           <ReportsLink upsell="ursp" />

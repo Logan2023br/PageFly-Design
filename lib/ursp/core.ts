@@ -113,7 +113,7 @@ const errText = (err: unknown) => (err instanceof Error ? err.message : String(e
 
 /* Crisp renders **bold** in chat and in the email it sends (a single *
    is italic). Built to be
-   answered: who we are, why now (BFCM shoppers are on their phones), what
+   answered: who we are, why now (holiday shoppers are on their phones), what
    they get (ALL pages, FREE, nothing to do), that it lasts 3 days, and one
    easy reply. The customer's name and Logan's are bold CAPITALS, the time bold.
 
@@ -123,7 +123,7 @@ const OFFER = `For a limited time, our experts will:
 ✅ **Review the responsive layout of ALL your PageFly pages** — mobile, tablet and desktop
 ✅ **Fix every issue we find, 100% FREE** — no work needed on your side
 
-Most of your **BLACK FRIDAY** shoppers will browse and buy **on their phones**, so a page that breaks on mobile can quietly cost you sales.
+Most of your **HOLIDAY** shoppers will browse and buy **on their phones**, so a page that breaks on mobile can quietly cost you sales.
 
 ⏰ This free offer is valid for **{offer_days} DAYS only** — until **{deadline}**.
 
@@ -141,7 +141,7 @@ Your **FREE responsive review & fix** offer expires on **{deadline}** — after 
 ✅ We check **ALL your PageFly pages** on mobile, tablet and desktop
 ✅ We fix every issue we find, **100% FREE** — you don't need to do anything
 
-Your **BLACK FRIDAY** shoppers are on their way. Want us to make sure your store is ready for them?
+Your **HOLIDAY** shoppers are on their way. Want us to make sure your store is ready for them?
 
 👉 **Just reply "YES"** and our experts will start right away.
 
@@ -158,7 +158,7 @@ Our **FREE responsive review & fix service** is only available **in NOVEMBER** �
 ✅ We check **ALL your PageFly pages** on mobile, tablet and desktop
 ✅ We fix every issue we find, **100% FREE** — you don't need to do anything
 
-Your **BLACK FRIDAY** shoppers are on their way. Want us to make sure your store is ready for them?
+Your **HOLIDAY** shoppers are on their way. Want us to make sure your store is ready for them?
 
 👉 **Just reply "YES"** and our experts will start right away.
 
@@ -170,21 +170,21 @@ const DEFAULT_TEMPLATES: Record<Segment, string> = {
 
 This is **{pic}** from the **PageFly Technical Team** 👋
 
-Thank you for reaching out to us recently! Before the **BLACK FRIDAY – CYBER MONDAY** rush, we would love to make sure **EVERY page** of your store looks perfect on every screen.
+Thank you for reaching out to us recently! Before the **CHRISTMAS & HOLIDAY** rush, we would love to make sure **EVERY page** of your store looks perfect on every screen.
 
 ${OFFER}`,
   active: `Hi **{store_name}** team,
 
 This is **{pic}** from the **PageFly Technical Team** 👋
 
-**BLACK FRIDAY – CYBER MONDAY** is the busiest week of the year — let's make sure **EVERY page** of your store looks perfect on every screen before your visitors arrive.
+**CHRISTMAS & THE HOLIDAY SEASON** are among the busiest weeks of the year — let's make sure **EVERY page** of your store looks perfect on every screen before your visitors arrive.
 
 ${OFFER}`,
 };
 
 /* Variant B of the A/B test — another angle: short, opens with a question,
    personal, one ask. Same facts (free, every page, no work, 3 days). */
-const B_BODY = `I'm **{pic}** from PageFly. Before **BLACK FRIDAY**, **our experts** are checking stores for free, going through **every PageFly page** on mobile and **fixing anything that's off — at no cost, no work on your side**.
+const B_BODY = `I'm **{pic}** from PageFly. Before **CHRISTMAS**, **our experts** are checking stores for free, going through **every PageFly page** on mobile and **fixing anything that's off — at no cost, no work on your side**.
 
 This free check is open until **{deadline}**.
 
@@ -327,7 +327,7 @@ type NewTarget = {
 };
 
 /** Skipped for a reason that can change: the store is looked at again when it comes up again. */
-const RECONSIDER: SkipCode[] = ["resolution", "no_ac2", "uninstalled", "shopify_unpaid", "too_many_pages", "no_email", "contacted", "no_ticket"];
+const RECONSIDER: SkipCode[] = ["ended", "resolution", "no_ac2", "uninstalled", "shopify_unpaid", "too_many_pages", "no_email", "contacted", "no_ticket"];
 
 /**
  * The offer already went — or is going — to this store or this email,
@@ -939,7 +939,7 @@ const ACCESS =
   "Please tell the customer: our TS team will access the store and check the mobile responsive layout of the pages from 8 AM to 5 PM (GMT+7), Monday to Friday.";
 
 const noteText = (t: Pick<UrspTarget, "segment" | "variant">, cfg: UrspSettings, until: Date | null) =>
-  `${tag(t)} ${cfg.sender_name} sent the free BFCM offer: a responsive review of all PageFly pages + free fixes` +
+  `${tag(t)} ${cfg.sender_name} sent the free holiday offer: a responsive review of all PageFly pages + free fixes` +
   `${until ? `, valid until ${deadlineText(until)}` : ""}. If the customer replies, mention ${cfg.sender_name} to handle it.\n\n${ACCESS}`;
 
 async function sendOne(t: UrspTarget, cfg: UrspSettings, actor: string): Promise<void> {
@@ -1073,9 +1073,9 @@ const TRUSTPILOT_URL = "https://www.trustpilot.com/review/pagefly.io";
 
 const DEFAULT_REVIEW_THANKS = "Thanks so much for getting back to us, it’s great to hear that everything is working!";
 
-const DEFAULT_REVIEW_ASK = `I’m really happy we could help you get ready for BLACK FRIDAY. Your customers will now have a smooth experience every time they visit your store.
+const DEFAULT_REVIEW_ASK = `I’m really happy we could help you get ready for the HOLIDAY SEASON. Your customers will now have a smooth experience every time they visit your store.
 
-Hope you can spare a little time, we’d love to hear about your experience with this PAGEFLY SERVICE. Your honest feedback helps us keep improving our service for BLACK FRIDAY and beyond.
+Hope you can spare a little time, we’d love to hear about your experience with this PAGEFLY SERVICE. Your honest feedback helps us keep improving our service for the holidays and beyond.
 
 [⭐ Share your experience with PageFly]({review_link})
 
@@ -1608,10 +1608,32 @@ export function runJob(force = false): Promise<JobState | null> {
   return running;
 }
 
+/**
+ * Stores left out only because the campaign had ended, looked at again —
+ * once the campaign runs on. They were never checked (the end is the first
+ * rule), so each goes through every rule now, as if just found.
+ */
+async function requeueEnded(cfg: UrspSettings): Promise<number> {
+  const { rows } = await (await db()).query<UrspTarget>(
+    "select * from ursp_targets where status = 'skipped' and skip_code = 'ended' order by created_at limit 200",
+  );
+  let n = 0;
+  for (const t of rows) {
+    const r = await addTarget(
+      { segment: t.segment, store_domain: t.store_domain, recap_key: t.recap_key, session_id: t.session_id, ticket_link: t.ticket_link, source: (t.source ?? {}) as Record<string, unknown>, facts: {} },
+      cfg,
+      "system",
+    ).catch(() => null);
+    if (r && r.status !== "skipped") n++;
+  }
+  return n;
+}
+
 async function job(force: boolean): Promise<JobState | null> {
   const run = await runState();
   if (!run.on) return null;
   const cfg = await getUrspSettings();
+  if (!campaignOver(cfg)) await requeueEnded(cfg).catch((err) => console.error("[ursp] requeue ended", err));
   const out: JobState = { at: new Date().toISOString(), sent: 0, followups: 0, tracked: 0, remaining: 0, errors: [] };
 
   if (cfg.recap_enabled) {

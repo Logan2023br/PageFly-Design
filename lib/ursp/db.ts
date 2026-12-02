@@ -239,6 +239,22 @@ begin
      where followup_status in ('pending', 'approved', 'failed') and followup_message is not null;
   end if;
 end $$;
+/* once, 2026-12-02: the campaign runs on through December — the end moves
+   to 31/12, and Black Friday becomes the holidays in the saved templates
+   and in the messages not sent yet */
+do $$
+begin
+  if not exists (select 1 from ursp_state where key = '_once_holiday_20261202') then
+    insert into ursp_state (key, value) values ('_once_holiday_20261202', 'true'::jsonb);
+    update ursp_settings set value = '"2026-12-31"'::jsonb, updated_at = now() where key = 'campaign_end' and value #>> '{}' <= '2026-12-01';
+    update ursp_settings set value = to_jsonb(replace(replace(replace(replace(replace(replace(replace(replace(replace(value #>> '{}', 'Most of your **BLACK FRIDAY** shoppers', 'Most of your **HOLIDAY** shoppers'), 'Your **BLACK FRIDAY** shoppers', 'Your **HOLIDAY** shoppers'), 'Before the **BLACK FRIDAY – CYBER MONDAY** rush', 'Before the **CHRISTMAS & HOLIDAY** rush'), '**BLACK FRIDAY – CYBER MONDAY** is the busiest week of the year', '**CHRISTMAS & THE HOLIDAY SEASON** are among the busiest weeks of the year'), 'Before **BLACK FRIDAY**', 'Before **CHRISTMAS**'), 'BLACK FRIDAY – CYBER MONDAY', 'CHRISTMAS & HOLIDAY SEASON'), 'for BLACK FRIDAY and beyond', 'for the holidays and beyond'), 'ready for BLACK FRIDAY', 'ready for the HOLIDAY SEASON'), 'BLACK FRIDAY', 'HOLIDAY')), updated_at = now()
+     where key like '%template%' and jsonb_typeof(value) = 'string' and value #>> '{}' like '%BLACK FRIDAY%';
+    update ursp_targets set message = replace(replace(replace(replace(replace(replace(replace(replace(replace(message, 'Most of your **BLACK FRIDAY** shoppers', 'Most of your **HOLIDAY** shoppers'), 'Your **BLACK FRIDAY** shoppers', 'Your **HOLIDAY** shoppers'), 'Before the **BLACK FRIDAY – CYBER MONDAY** rush', 'Before the **CHRISTMAS & HOLIDAY** rush'), '**BLACK FRIDAY – CYBER MONDAY** is the busiest week of the year', '**CHRISTMAS & THE HOLIDAY SEASON** are among the busiest weeks of the year'), 'Before **BLACK FRIDAY**', 'Before **CHRISTMAS**'), 'BLACK FRIDAY – CYBER MONDAY', 'CHRISTMAS & HOLIDAY SEASON'), 'for BLACK FRIDAY and beyond', 'for the holidays and beyond'), 'ready for BLACK FRIDAY', 'ready for the HOLIDAY SEASON'), 'BLACK FRIDAY', 'HOLIDAY'), updated_at = now()
+     where status in ('pending', 'approved', 'held', 'failed') and message like '%BLACK FRIDAY%';
+    update ursp_targets set followup_message = replace(replace(replace(replace(replace(replace(replace(replace(replace(followup_message, 'Most of your **BLACK FRIDAY** shoppers', 'Most of your **HOLIDAY** shoppers'), 'Your **BLACK FRIDAY** shoppers', 'Your **HOLIDAY** shoppers'), 'Before the **BLACK FRIDAY – CYBER MONDAY** rush', 'Before the **CHRISTMAS & HOLIDAY** rush'), '**BLACK FRIDAY – CYBER MONDAY** is the busiest week of the year', '**CHRISTMAS & THE HOLIDAY SEASON** are among the busiest weeks of the year'), 'Before **BLACK FRIDAY**', 'Before **CHRISTMAS**'), 'BLACK FRIDAY – CYBER MONDAY', 'CHRISTMAS & HOLIDAY SEASON'), 'for BLACK FRIDAY and beyond', 'for the holidays and beyond'), 'ready for BLACK FRIDAY', 'ready for the HOLIDAY SEASON'), 'BLACK FRIDAY', 'HOLIDAY'), updated_at = now()
+     where followup_status in ('pending', 'approved', 'failed') and followup_message like '%BLACK FRIDAY%';
+  end if;
+end $$;
 /* once, 2026-12-01: Phản hồi khác is gone — the replies there that are not a yes go to Đã bỏ qua */
 do $$
 begin

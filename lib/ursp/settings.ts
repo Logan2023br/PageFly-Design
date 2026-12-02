@@ -25,7 +25,7 @@ export const URSP_DEFAULTS = {
   /** each TS's Slack member id, so the yes on Slack tags them: "Logan=U0123, Hew=U0456" — with the bot, found by name when left out */
   slack_ts_ids: "",
   /** the last day a message goes out (Vietnam time) */
-  campaign_end: "2026-11-30",
+  campaign_end: "2026-12-31",
   /** how long the offer lasts from the moment it is sent — {deadline} in the message */
   offer_days: 3,
   recap_template: "",
