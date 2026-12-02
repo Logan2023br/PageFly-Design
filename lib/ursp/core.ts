@@ -113,17 +113,89 @@ const errText = (err: unknown) => (err instanceof Error ? err.message : String(e
 
 /* Crisp renders **bold** in chat and in the email it sends (a single *
    is italic). Built to be
-   answered: who we are, why now (holiday shoppers are on their phones), what
+   answered: who we are, why now (the season's shoppers are on their phones — see SEASON), what
    they get (ALL pages, FREE, nothing to do), that it lasts 3 days, and one
    easy reply. The customer's name and Logan's are bold CAPITALS, the time bold.
 
    {deadline} is the offer's last day — offer_days after the message goes —
    so it stays in the text until it is sent, and is written in then. */
+/* ==========================================================================
+   THE SEASON, BY THE DATE (Vietnam time) — the "why now" in every message
+   changes on its own:
+
+     christmas   until 20 Dec   last-minute Christmas gift shoppers, on phones
+     yearend     21 Dec – 5 Jan Boxing Day and New Year sales are next
+     evergreen   otherwise      shoppers are on their phones, no season
+
+   {season_intro_recap} {season_intro_active} {season_why} {season_b}
+   {season_followup} {season_followup_b} {season_review} — usable in a
+   saved template too. The message is written when the store is found
+   (sent minutes later); the reminder and the review request when they go.
+   ========================================================================== */
+export type Season = "christmas" | "yearend" | "evergreen";
+
+export function seasonOf(now = new Date()): Season {
+  const vn = new Date(now.getTime() + 7 * 3_600_000);
+  const m = vn.getUTCMonth() + 1;
+  const d = vn.getUTCDate();
+  if (m === 12 && d <= 20) return "christmas";
+  if ((m === 12 && d >= 21) || (m === 1 && d <= 5)) return "yearend";
+  return "evergreen";
+}
+
+const SEASON: Record<Season, Record<"intro_recap" | "intro_active" | "why" | "b" | "followup" | "followup_b" | "review", string>> = {
+  christmas: {
+    intro_recap:
+      "Thank you for reaching out to us recently! **CHRISTMAS** is just around the corner, and before the gift rush we would love to make sure **EVERY page** of your store looks perfect on every screen. 🎄",
+    intro_active:
+      "**CHRISTMAS** is just around the corner — the busiest gift-shopping weeks of the year 🎄 Let's make sure **EVERY page** of your store looks perfect on every screen before your shoppers arrive.",
+    why: "Most **Christmas** shoppers buy last-minute and **on their phones**, so a page that breaks on mobile can quietly cost you sales right when it matters most.",
+    b: "**Christmas shoppers buy last-minute — and mostly on their phones.** 🎄 Before the gift rush peaks,",
+    followup: "**Christmas** is only days away and your shoppers are buying **on their phones**. Want us to make sure your store is ready for them? 🎄",
+    followup_b: "🎄 **Christmas** shoppers are buying on their phones right now.",
+    review: "get ready for CHRISTMAS",
+  },
+  yearend: {
+    intro_recap:
+      "Thank you for reaching out to us recently! **BOXING DAY and NEW YEAR** sales are next, and we would love to make sure **EVERY page** of your store looks perfect on every screen before they start. 🎁",
+    intro_active:
+      "**BOXING DAY and NEW YEAR** are the last big sales of the year 🎁 Let's make sure **EVERY page** of your store looks perfect on every screen before your shoppers arrive.",
+    why: "Most sale shoppers browse and buy **on their phones**, so a page that breaks on mobile can quietly cost you sales.",
+    b: "**Boxing Day and New Year sale shoppers are mostly on their phones.** 🎁 Before the sales start,",
+    followup: "**Boxing Day and New Year** sales are next — and most of those shoppers will be **on their phones**. Want us to make sure your store is ready for them? 🎁",
+    followup_b: "🎁 **Boxing Day and New Year** sales are next — and most shoppers will be on their phones.",
+    review: "get ready for the YEAR-END SALES",
+  },
+  evergreen: {
+    intro_recap:
+      "Thank you for reaching out to us recently! We would love to make sure **EVERY page** of your store looks perfect on every screen.",
+    intro_active: "Most of your visitors shop **on their phones** — let's make sure **EVERY page** of your store looks perfect on every screen.",
+    why: "Most of your shoppers browse and buy **on their phones**, so a page that breaks on mobile can quietly cost you sales.",
+    b: "**Most shoppers now browse and buy on their phones.** Right now,",
+    followup: "Most of your shoppers are **on their phones**. Want us to make sure every page works perfectly for them?",
+    followup_b: "📱 Most of your shoppers are on their phones.",
+    review: "look great on every screen",
+  },
+};
+
+/** The season's lines written into a template. */
+export function withSeason(text: string, now = new Date()): string {
+  const s = SEASON[seasonOf(now)];
+  return text
+    .replaceAll("{season_intro_recap}", s.intro_recap)
+    .replaceAll("{season_intro_active}", s.intro_active)
+    .replaceAll("{season_why}", s.why)
+    .replaceAll("{season_b}", s.b)
+    .replaceAll("{season_followup_b}", s.followup_b)
+    .replaceAll("{season_followup}", s.followup)
+    .replaceAll("{season_review}", s.review);
+}
+
 const OFFER = `For a limited time, our experts will:
 ✅ **Review the responsive layout of ALL your PageFly pages** — mobile, tablet and desktop
 ✅ **Fix every issue we find, 100% FREE** — no work needed on your side
 
-Most of your **HOLIDAY** shoppers will browse and buy **on their phones**, so a page that breaks on mobile can quietly cost you sales.
+{season_why}
 
 ⏰ This free offer is valid for **{offer_days} DAYS only** — until **{deadline}**.
 
@@ -141,7 +213,7 @@ Your **FREE responsive review & fix** offer expires on **{deadline}** — after 
 ✅ We check **ALL your PageFly pages** on mobile, tablet and desktop
 ✅ We fix every issue we find, **100% FREE** — you don't need to do anything
 
-Your **HOLIDAY** shoppers are on their way. Want us to make sure your store is ready for them?
+{season_followup}
 
 👉 **Just reply "YES"** and our experts will start right away.
 
@@ -158,7 +230,7 @@ Our **FREE responsive review & fix service** is only available **in NOVEMBER** �
 ✅ We check **ALL your PageFly pages** on mobile, tablet and desktop
 ✅ We fix every issue we find, **100% FREE** — you don't need to do anything
 
-Your **HOLIDAY** shoppers are on their way. Want us to make sure your store is ready for them?
+{season_followup}
 
 👉 **Just reply "YES"** and our experts will start right away.
 
@@ -170,21 +242,21 @@ const DEFAULT_TEMPLATES: Record<Segment, string> = {
 
 This is **{pic}** from the **PageFly Technical Team** 👋
 
-Thank you for reaching out to us recently! Before the **CHRISTMAS & HOLIDAY** rush, we would love to make sure **EVERY page** of your store looks perfect on every screen.
+{season_intro_recap}
 
 ${OFFER}`,
   active: `Hi **{store_name}** team,
 
 This is **{pic}** from the **PageFly Technical Team** 👋
 
-**CHRISTMAS & THE HOLIDAY SEASON** are among the busiest weeks of the year — let's make sure **EVERY page** of your store looks perfect on every screen before your visitors arrive.
+{season_intro_active}
 
 ${OFFER}`,
 };
 
 /* Variant B of the A/B test — another angle: short, opens with a question,
    personal, one ask. Same facts (free, every page, no work, 3 days). */
-const B_BODY = `I'm **{pic}** from PageFly. Before **CHRISTMAS**, **our experts** are checking stores for free, going through **every PageFly page** on mobile and **fixing anything that's off — at no cost, no work on your side**.
+const B_BODY = `I'm **{pic}** from PageFly. {season_b} **our experts** are checking stores for free, going through **every PageFly page** on mobile and **fixing anything that's off — at no cost, no work on your side**.
 
 This free check is open until **{deadline}**.
 
@@ -209,7 +281,7 @@ const DEFAULT_FOLLOWUP_B = `Hi **{store_name}** 👋
 
 **{pic}** here again — just making sure you saw this 🙂
 
-Your **free mobile check & fix** for **{store_name}** ends on **{deadline}**. After that, it is no longer free.
+{season_followup_b} Your **free mobile check & fix** for **{store_name}** ends on **{deadline}**. After that, it is no longer free.
 
 We do all the work — you just reply **"YES"**.
 
@@ -250,7 +322,7 @@ export function composeMessage(
           : (segment === "recap" ? cfg.recap_template : cfg.active_template).trim() || DEFAULT_TEMPLATES[segment];
   /* in capitals; a * in the name would end the bold early */
   const name = (t.store_name?.trim() || t.store_domain.replace(/\.myshopify\.com$/, "")).replaceAll("*", "").toUpperCase();
-  return tpl
+  return withSeason(tpl)
     .replaceAll("{store_name}", name)
     .replaceAll("{pic}", cfg.sender_name.toUpperCase())
     .replaceAll("{offer_days}", String(cfg.offer_days))
@@ -1073,7 +1145,7 @@ const TRUSTPILOT_URL = "https://www.trustpilot.com/review/pagefly.io";
 
 const DEFAULT_REVIEW_THANKS = "Thanks so much for getting back to us, it’s great to hear that everything is working!";
 
-const DEFAULT_REVIEW_ASK = `I’m really happy we could help you get ready for the HOLIDAY SEASON. Your customers will now have a smooth experience every time they visit your store.
+const DEFAULT_REVIEW_ASK = `I’m really happy we could help you {season_review}. Your customers will now have a smooth experience every time they visit your store.
 
 Hope you can spare a little time, we’d love to hear about your experience with this PAGEFLY SERVICE. Your honest feedback helps us keep improving our service for the holidays and beyond.
 
@@ -1087,7 +1159,7 @@ THANK YOU, and we’re always here whenever you need us.`;
  */
 export function reviewMessages(t: { store_name: string | null; store_domain: string } & Partial<Pick<UrspTarget, "reviewed_at" | "app_review" | "first_review">>, cfg: UrspSettings) {
   const fill = (s: string) =>
-    s
+    withSeason(s)
       .replaceAll("{store_name}", (t.store_name?.trim() || t.store_domain.replace(/\.myshopify\.com$/, "")).replaceAll("*", "").toUpperCase())
       .replaceAll("{pic}", cfg.sender_name.toUpperCase());
   const stars = Math.max(t.reviewed_at ? 5 : 0, t.app_review ?? 0, t.first_review ?? 0);

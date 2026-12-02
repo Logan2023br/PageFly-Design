@@ -79,7 +79,7 @@ export const URSP_DEFAULTS = {
 export type UrspKey = keyof typeof URSP_DEFAULTS;
 export type UrspSettings = { [K in UrspKey]: (typeof URSP_DEFAULTS)[K] extends number ? number : string };
 
-const VARS = "{store_name} {pic} {offer_days} {deadline} {end_date}";
+const VARS = "{store_name} {pic} {offer_days} {deadline} {end_date} — theo mùa (tự đổi theo ngày): {season_intro_recap} {season_intro_active} {season_why} {season_b} {season_followup} {season_followup_b}";
 
 export const URSP_HELP: Record<UrspKey, string> = {
   mode: "auto = store đủ điều kiện được gửi luôn · manual = tin nằm ở Chờ duyệt, bấm duyệt mới gửi",
