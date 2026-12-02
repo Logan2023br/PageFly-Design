@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isPublicHost } from "@/lib/storeExists";
 import type { RsoPage } from "./types";
 
 /* ==========================================================================
@@ -22,13 +23,36 @@ export type StoreStock = { state: StockState; pages: PageStock[] };
 const UA = "Mozilla/5.0 (compatible; PageFlySupport/1.0)";
 const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
 
+/* The domain and paths come from AC2 (a merchant's own domain): only public
+   hosts over https, and every redirect hop held to the same rule — a
+   storefront cannot bounce us to localhost or the cloud metadata address. */
+const hostOk = new Map<string, Promise<boolean>>();
+const publicHost = (h: string) => {
+  const k = h.toLowerCase();
+  if (!hostOk.has(k)) {
+    if (hostOk.size > 500) hostOk.clear();
+    hostOk.set(k, isPublicHost(k).catch(() => false));
+  }
+  return hostOk.get(k)!;
+};
+
 async function get(url: string): Promise<Response | null> {
   try {
-    return await fetch(url, { headers: { "user-agent": UA, accept: "*/*" }, redirect: "follow", signal: AbortSignal.timeout(15_000), cache: "no-store" });
+    let at = new URL(url);
+    for (let hop = 0; hop <= 4; hop++) {
+      if (at.protocol !== "https:" || at.username || at.password || !(await publicHost(at.hostname))) return null;
+      const r = await fetch(at, { headers: { "user-agent": UA, accept: "*/*" }, redirect: "manual", signal: AbortSignal.timeout(15_000), cache: "no-store" });
+      const loc = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+      if (!loc) return r;
+      at = new URL(loc, at);
+    }
+    return null;
   } catch {
     return null;
   }
 }
+
+const safePath = (p: string) => /^\/(?![\/\\])[^\s@\\]*$/.test(p);
 
 type Product = { handle: string; title: string; available: boolean } | "gone" | null;
 
@@ -49,6 +73,7 @@ const handleOf = (path: string) => /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?products\/([
 
 async function pageStock(domain: string, p: RsoPage): Promise<PageStock> {
   const base = { title: p.title, path: p.path };
+  if (!safePath(p.path)) return { ...base, state: "unknown", out: [], why: "đường dẫn page không hợp lệ" };
   const direct = handleOf(p.path);
   if (direct) {
     const x = await product(domain, direct);
@@ -79,6 +104,7 @@ async function pageStock(domain: string, p: RsoPage): Promise<PageStock> {
 
 /** Every page on the case: out if any page still shows a product shoppers cannot buy. */
 export async function storeStock(domain: string, pages: RsoPage[]): Promise<StoreStock> {
+  if (!/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(domain)) return { state: "unknown", pages: [] };
   const res: PageStock[] = [];
   for (const p of pages.slice(0, 8)) res.push(await pageStock(domain, p));
   const state: StockState = res.some((p) => p.state === "out") ? "out" : res.length && res.every((p) => p.state === "in") ? "in" : "unknown";

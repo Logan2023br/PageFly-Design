@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { readAdminSession } from "@/lib/session";
+import { rateLimited } from "@/lib/rateLimit";
+import { readAdmin } from "@/lib/session";
 
 /* ==========================================================================
    POST /api/admin/translate   { target: "en" | "vi", texts: string[] }
@@ -100,12 +101,20 @@ async function translate(target: "en" | "vi", texts: string[]): Promise<{ out: s
 }
 
 export async function POST(req: Request) {
-  if (!(await readAdminSession())) return Response.json({ ok: false, error: "Not signed in." }, { status: 401 });
+  const admin = await readAdmin();
+  if (!admin) return Response.json({ ok: false, error: "Not signed in." }, { status: 401 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ ok: false, error: "Bad request." }, { status: 400 });
   const { target, texts } = parsed.data;
 
   const missing = [...new Set(texts.filter((t) => !cache.has(`${target}\u0000${t}`)))];
+  /* paid calls: per admin, at most 60 asks a minute and ~300k new characters an hour */
+  if (missing.length) {
+    const who = `translate|${admin.accountId ?? "owner"}`;
+    const chars = missing.reduce((n, t) => n + t.length, 0);
+    const over = rateLimited(who, 60, 60_000) || Array.from({ length: Math.ceil(chars / 1000) }).some(() => rateLimited(`${who}|k`, 300, 3_600_000));
+    if (over) return Response.json({ ok: false, error: "Dịch quá nhiều — thử lại sau ít phút." }, { status: 429 });
+  }
   /* In slices of 25, four at a time. A slice the model answers wrongly (a
      string short, a broken JSON) is split in half and asked again, down to
      one string, so one awkward text never costs the other 24. */

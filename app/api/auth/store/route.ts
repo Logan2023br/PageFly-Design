@@ -90,6 +90,8 @@ const PER_ADDRESS = 30;
 const WINDOW = 15 * 60 * 1000;
 
 export async function POST(request: Request) {
+  /* the merchant app is off (proxy.ts) — and off here too, so no proxy bypass reopens its sign-in */
+  if (process.env.MERCHANT_APP !== "on") return Response.json({ ok: false, error: "This feature is turned off." }, { status: 404 });
   if (signInLimits.hit(`store-login:${clientIp(request)}`, PER_ADDRESS, WINDOW))
     return Response.json(
       { ok: false, error: "Too many attempts. Try again in a few minutes." } satisfies StoreAuthResponse,

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { RESERVED_PAGE_SLUGS, RESERVED_SET_SLUGS, SLUG_RE } from "@/lib/collectionPages";
 import { CollectionSlugTakenError } from "@/lib/db/types";
 import { readAdminSection } from "@/lib/session";
+import { keyCheck } from "@/lib/rateLimit";
 import { keyMatches } from "@/lib/upsell/api";
 import { rateLimited } from "@/lib/upsell/track";
 
@@ -33,11 +34,7 @@ export const COLLECTIONS_API_KEY_SHA256_FALLBACK =
    taking and finishing a review, and the Claude Review run's progress. Creating, deleting, pricing and hiding still
    need the admin cookie. */
 export function scriptKeyOk(request: Request): boolean {
-  return keyMatches(
-    request.headers.get("x-api-key") ?? "",
-    process.env.COLLECTIONS_API_KEY ?? "",
-    COLLECTIONS_API_KEY_SHA256_FALLBACK,
-  );
+  return keyCheck(request, () => keyMatches(request.headers.get("x-api-key") ?? "", process.env.COLLECTIONS_API_KEY ?? "", COLLECTIONS_API_KEY_SHA256_FALLBACK));
 }
 
 /** "admin" for the cookie, "script" for the key, or the response to send. */
@@ -61,11 +58,7 @@ export const CLAUDE_BUILD_API_KEY_SHA256_FALLBACK =
   "06b21a8ab6891d54c3f51b65882bb2f3ec96ba8d4c16e2660c6debe0e6c61330";
 
 export function buildKeyOk(request: Request): boolean {
-  return keyMatches(
-    request.headers.get("x-api-key") ?? "",
-    process.env.CLAUDE_BUILD_API_KEY ?? "",
-    CLAUDE_BUILD_API_KEY_SHA256_FALLBACK,
-  );
+  return keyCheck(request, () => keyMatches(request.headers.get("x-api-key") ?? "", process.env.CLAUDE_BUILD_API_KEY ?? "", CLAUDE_BUILD_API_KEY_SHA256_FALLBACK));
 }
 
 export async function buildGuardOrKey(request: Request): Promise<"admin" | "script" | Response> {

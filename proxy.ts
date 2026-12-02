@@ -71,8 +71,27 @@ const MERCHANT_PAGES = /^\/(design\/(login|register|library)|customer-feedback)(
 const MERCHANT_APIS =
   /^\/api\/(auth\/(store|register|provision)|account|build|ai|runs|generate|review|showcase|customer-feedback|admin\/(invite-link|pending-reviews))(\/|$)/;
 
+/* THE BUILT-IN SETS' FILES IN public/ ARE NOT A DOWNLOAD. The app reads them
+   from disk; served as static files, a set switched to paid or hidden would
+   still hand out its .pagefly at /collection-sets/<slug>/<page>.pagefly —
+   past /api/collection-pages/[set]/[file], which checks. The HTML previews
+   stay (sandboxed, next.config.ts). The landing's own download links come
+   back with the merchant app. */
+const STATIC_SET_FILE = /^\/(collection-sets|showcase|collections)\/.+\.pagefly$/i;
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (/^\/(collection-sets|showcase|collections)\//.test(pathname)) {
+    let path = pathname;
+    try {
+      path = decodeURIComponent(pathname);
+    } catch {
+      return new NextResponse(null, { status: 400 });
+    }
+    if (STATIC_SET_FILE.test(path) && !merchantAppOn()) return new NextResponse(null, { status: 404 });
+    return NextResponse.next();
+  }
 
   if (!referralOn()) {
     if (REFERRAL_APIS.test(pathname))
@@ -124,5 +143,8 @@ export const config = {
     "/collection-pages/referral",
     "/collection-pages/referral/:path*",
     "/api/:path*",
+    "/collection-sets/:path*",
+    "/showcase/:path*",
+    "/collections/:path*",
   ],
 };

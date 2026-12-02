@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readAdminName, readAdminSection } from "@/lib/session";
+import { keyCheck } from "@/lib/rateLimit";
 import { rateLimited } from "./track";
 import { UpsellError } from "./types";
 
@@ -25,11 +26,21 @@ export const UPSELL_API_KEY_SHA256_FALLBACK =
 /** X-API-Key against UPSELL_API_KEY, constant time. With no key configured,
     against the SHA-256 fallback above instead (see its TODO). */
 export function apiKeyOk(req: Request): boolean {
-  return keyMatches(
-    req.headers.get("x-api-key") ?? "",
-    process.env.UPSELL_API_KEY ?? "",
-    UPSELL_API_KEY_SHA256_FALLBACK,
-  );
+  return keyCheck(req, () => keyMatches(req.headers.get("x-api-key") ?? "", process.env.UPSELL_API_KEY ?? "", UPSELL_API_KEY_SHA256_FALLBACK));
+}
+
+/**
+ * A system's own key, when it has one: URSP_API_KEY for Upsell Responsive's
+ * recap import, UCP2_API_KEY for the User Testing rows — so whoever holds the
+ * Builder's key cannot feed them made-up stores to message. Unset, the
+ * Builder's key still opens them (no n8n flow breaks before its key is set).
+ */
+export function requireSystemKey(req: Request, env: "URSP_API_KEY" | "UCP2_API_KEY"): Response | null {
+  const own = process.env[env]?.trim();
+  if (!own) return requireKey(req);
+  if (!keyCheck(req, () => keyMatches(req.headers.get("x-api-key") ?? "", own, ""))) return json({ error: "Invalid or missing X-API-Key." }, 401);
+  if (rateLimited(`key:${env}`, 300)) return json({ error: "Rate limit: 300 requests a minute." }, 429);
+  return null;
 }
 
 /** The comparison itself, apart from the environment so a test can give it a
@@ -42,6 +53,7 @@ export function keyMatches(given: string, expected: string, fallbackSha256: stri
     const b = createHash("sha256").update(expected).digest();
     return timingSafeEqual(a, b);
   }
+  if (!fallbackSha256) return false;
   const b = Buffer.from(fallbackSha256, "hex");
   return b.length === a.length && timingSafeEqual(a, b);
 }

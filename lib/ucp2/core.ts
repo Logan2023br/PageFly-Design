@@ -188,7 +188,20 @@ const DEFAULT_TARGET = "/collection-pages";
     process does not know its public host, and the browser does. */
 export function clickTarget(to: string | null): string {
   if (to) {
-    if (/^\/(?![\/\\])/.test(to)) return to;
+    /* a path on this site: resolved, not pattern-matched — "/\t/evil.com" passes a
+       "starts with one slash" test, and the browser, dropping the tab, goes to
+       //evil.com. Whitespace, control characters and backslashes: never. */
+    if (/[\u0000-\u0020\u007f\\]/.test(to)) return DEFAULT_TARGET;
+    if (to.startsWith("/")) {
+      try {
+        const base = "https://this.invalid";
+        const u = new URL(to, base);
+        if (u.origin === base && !to.startsWith("//")) return u.pathname + u.search + u.hash;
+      } catch {
+        /* not a path: the default */
+      }
+      return DEFAULT_TARGET;
+    }
     try {
       const u = new URL(to);
       if (u.protocol === "https:" && (u.hostname === "pagefly.io" || u.hostname.endsWith(".pagefly.io"))) return u.toString();
@@ -219,7 +232,7 @@ export async function recordClick(code: string, meta: { to: string | null; ua: s
       `update ucp2_rows set clicks = clicks + 1, clicked_at = coalesce(clicked_at, now()), changed_at = now() where session_id = $1`,
       [row.session_id],
     );
-    await logEvent(c, row.session_id, "clicked", "customer", { to: meta.to });
+    await logEvent(c, row.session_id, "clicked", "customer", { to: meta.to ? meta.to.slice(0, 200) : null });
     return row.session_id;
   });
 }

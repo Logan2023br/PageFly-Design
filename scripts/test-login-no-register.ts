@@ -24,6 +24,8 @@
    and the event it recorded. `admitted` is the helper that draws that line.
    ========================================================================== */
 
+/* the sign-in routes refuse on their own while the merchant app is off: this tests them on */
+process.env.MERCHANT_APP ??= "on";
 import { createRequire } from "node:module";
 import Module from "node:module";
 import { rmSync } from "node:fs";

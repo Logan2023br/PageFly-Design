@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ALL_ADMIN_SECTIONS, type AdminSection } from "@/lib/adminSections";
 import { getRepo } from "@/lib/db";
 import { AdminUsernameTakenError } from "@/lib/db/types";
-import { hashAdminPassword, readAdminSection } from "@/lib/session";
+import { hashAdminPassword, readAdmin, readAdminSection } from "@/lib/session";
 
 /* ==========================================================================
    /api/admin/accounts — the sign-ins to admin, for the Accounts screen.
@@ -43,6 +43,20 @@ async function guard(): Promise<Response | null> {
 }
 
 const ownerName = () => process.env.ADMIN_USERNAME ?? "admin";
+
+/* NO ONE GIVES WHAT THEY DO NOT HAVE. The owner may do anything here; an
+   account holding Accounts may grant only sections it has itself, and may
+   change, re-password or delete only accounts whose sections it has too —
+   else Accounts would be a way up to every section. */
+async function beyondMe(...sets: readonly string[][]): Promise<Response | null> {
+  const me = await readAdmin();
+  if (!me) return fail("Not signed in.", 401);
+  if (me.accountId === null) return null;
+  const mine = new Set<string>(me.sections);
+  if (sets.some((s) => s.some((x) => !mine.has(x))))
+    return fail("Bạn chỉ được cấp / sửa quyền mà chính tài khoản bạn đang có.", 403);
+  return null;
+}
 
 const sections = z.array(z.enum(ALL_ADMIN_SECTIONS as [AdminSection, ...AdminSection[]])).max(20);
 const password = z
@@ -87,6 +101,8 @@ export async function POST(request: Request) {
   const parsed = createSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail(firstIssue(parsed.error));
   const { username: name, password: pw, sections: given } = parsed.data;
+  const over = await beyondMe(given);
+  if (over) return over;
   if (name === ownerName().toLowerCase()) return fail(`The username "${name}" is already used.`, 409);
   try {
     await getRepo().saveAdminAccount({
@@ -110,6 +126,8 @@ export async function PATCH(request: Request) {
   const repo = getRepo();
   const account = await repo.getAdminAccount(parsed.data.id);
   if (!account) return fail("That account no longer exists.", 404);
+  const over = await beyondMe(account.sections, parsed.data.sections);
+  if (over) return over;
   await repo.saveAdminAccount({
     id: account.id,
     username: account.username,
@@ -126,6 +144,11 @@ export async function DELETE(request: Request) {
   if (denied) return denied;
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return fail("Which account?");
+  const target = await getRepo().getAdminAccount(id);
+  if (target) {
+    const over = await beyondMe(target.sections);
+    if (over) return over;
+  }
   await getRepo().deleteAdminAccount(id);
   return listing();
 }

@@ -49,6 +49,8 @@ export type ProvisionResponse =
   | { ok: false; error: string };
 
 export async function POST(request: Request) {
+  /* the merchant app is off (proxy.ts) — and off here too, so no proxy bypass reopens its sign-in */
+  if (process.env.MERCHANT_APP !== "on") return Response.json({ ok: false, error: "This feature is turned off." }, { status: 404 });
   let parsed: z.infer<typeof bodySchema>;
   try {
     parsed = bodySchema.parse(await request.json());

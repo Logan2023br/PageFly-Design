@@ -1,4 +1,4 @@
-import { fail, json, requireKey } from "@/lib/upsell/api";
+import { fail, json, requireSystemKey } from "@/lib/upsell/api";
 import { UpsellError } from "@/lib/upsell/types";
 import { readAdminSection } from "@/lib/session";
 import { importRows, pullRows, ucp2Pause } from "@/lib/ucp2/core";
@@ -27,7 +27,7 @@ const MAX_BYTES = 8 * 1024 * 1024;
 
 /** n8n by key; an admin of this section by cookie. */
 async function allowed(req: Request): Promise<Response | null> {
-  if (req.headers.get("x-api-key")) return requireKey(req);
+  if (req.headers.get("x-api-key")) return requireSystemKey(req, "UCP2_API_KEY");
   if (await readAdminSection("ucp2")) return null;
   return json({ error: "Invalid or missing X-API-Key." }, 401);
 }

@@ -1,4 +1,4 @@
-import { fail, json, requireKey } from "@/lib/upsell/api";
+import { fail, json, requireSystemKey } from "@/lib/upsell/api";
 import { UpsellError } from "@/lib/upsell/types";
 import { readAdminName, readAdminSection } from "@/lib/session";
 import { setUcp2Pause, ucp2Pause } from "@/lib/ucp2/core";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   if (req.headers.get("x-api-key")) {
-    const denied = requireKey(req);
+    const denied = requireSystemKey(req, "UCP2_API_KEY");
     if (denied) return denied;
   } else if (!(await readAdminSection("ucp2"))) return json({ error: "Invalid or missing X-API-Key." }, 401);
   try {

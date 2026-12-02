@@ -46,7 +46,7 @@ const DISABLED = process.env.GEO_LOOKUP === "off";
  * with a two-letter code at `countryCode` or `country_code`.
  */
 const ENDPOINT =
-  process.env.GEO_LOOKUP_URL ?? "http://ip-api.com/json/{ip}?fields=status,countryCode";
+  process.env.GEO_LOOKUP_URL ?? "https://ipwho.is/{ip}?fields=success,country_code";
 
 /** Long enough for a healthy lookup, short enough to never hold up an insert. */
 const TIMEOUT_MS = 800;

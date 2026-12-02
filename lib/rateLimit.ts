@@ -82,3 +82,23 @@ export function clientIp(req: Request): string {
   const last = fwd?.split(",").map((s) => s.trim()).filter(Boolean).pop();
   return last || "unknown";
 }
+
+/* ==========================================================================
+   WRONG API KEYS. A key is checked in constant time, but guessing is only
+   slow if wrong guesses are counted: 20 wrong keys from one address in 15
+   minutes and that address is refused — even a right key — until the window
+   passes. Its own limiter, so anonymous traffic cannot wash the count out.
+   ========================================================================== */
+const keyFails = createLimiter(20_000, 15 * 60 * 1000);
+const KEY_FAILS = 20;
+const KEY_WINDOW = 15 * 60 * 1000;
+
+/** Wraps a key check: refused while the address is over its wrong-key limit; a wrong key is counted. */
+export function keyCheck(req: Request, ok: () => boolean): boolean {
+  if (!req.headers.get("x-api-key")) return false;
+  const ip = `key-fail:${clientIp(req)}`;
+  if (keyFails.isLimited(ip, KEY_FAILS, KEY_WINDOW)) return false;
+  if (ok()) return true;
+  keyFails.hit(ip, KEY_FAILS, KEY_WINDOW);
+  return false;
+}

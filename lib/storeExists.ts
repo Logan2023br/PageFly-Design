@@ -175,7 +175,7 @@ export async function storeExists(raw: string): Promise<StoreExists> {
 
 /** A name a store could have on the public internet, resolving only to
     public addresses. */
-async function isPublicHost(host: string): Promise<boolean> {
+export async function isPublicHost(host: string): Promise<boolean> {
   const h = host.toLowerCase().replace(/\.$/, "");
   /* IP literals (v4, v6, and the decimal/hex forms URL parsers accept), and
      names without a real top-level domain. */

@@ -1,9 +1,10 @@
 import "server-only";
 
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
 import { cache } from "react";
 import { ALL_ADMIN_SECTIONS, type AdminSection } from "./adminSections";
 import { getRepo } from "./db";
+import { isAdminSidRevoked, revokeAdminSid } from "./adminRevoke";
 import { normalizeDomain } from "./sheet";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -401,7 +402,7 @@ export async function setAdminSession(username?: string, account?: string, pv?: 
   const jar = await cookies();
   jar.set(
     ADMIN_COOKIE,
-    seal({ admin: true, u: username?.slice(0, 120), acct: account, pv, iat: Date.now() }),
+    seal({ admin: true, u: username?.slice(0, 120), acct: account, pv, sid: randomBytes(12).toString("base64url"), iat: Date.now() }),
     { ...COOKIE_OPTIONS, maxAge: ADMIN_MAX_AGE },
   );
 }
@@ -422,11 +423,13 @@ export type AdminIdentity = {
  */
 export const readAdmin = cache(async (): Promise<AdminIdentity | null> => {
   const jar = await cookies();
-  const data = unseal<{ admin: boolean; u?: string; acct?: string; pv?: string }>(
+  const data = unseal<{ admin: boolean; u?: string; acct?: string; pv?: string; sid?: string }>(
     jar.get(ADMIN_COOKIE)?.value,
     ADMIN_MAX_AGE,
   );
   if (data?.admin !== true) return null;
+  /* signed out: this cookie's copies are dead too */
+  if (data.sid && (await isAdminSidRevoked(data.sid))) return null;
   if (!data.acct) {
     if (data.pv !== ownerFingerprint()) return null;
     return { username: data.u ?? null, accountId: null, sections: ALL_ADMIN_SECTIONS };
@@ -455,6 +458,9 @@ export async function readAdminName(): Promise<string | null> {
 
 export async function clearAdminSession(): Promise<void> {
   const jar = await cookies();
+  const data = unseal<{ admin?: boolean; sid?: string; iat: number }>(jar.get(ADMIN_COOKIE)?.value, ADMIN_MAX_AGE);
+  if (data?.admin === true && data.sid)
+    await revokeAdminSid(data.sid, data.iat + ADMIN_MAX_AGE * 1000).catch((err) => console.error("[session] revoke", err));
   jar.delete(ADMIN_COOKIE);
 }
 
@@ -496,11 +502,14 @@ export function hashAdminPassword(password: string): string {
   return `scrypt$${salt.toString("base64url")}$${hash.toString("base64url")}`;
 }
 
-export function verifyAdminPassword(password: string, stored: string): boolean {
+/** Async: scrypt runs on the thread pool, so a burst of sign-ins cannot stall the one Node process. */
+export async function verifyAdminPassword(password: string, stored: string): Promise<boolean> {
   const [kind, salt, hash] = stored.split("$");
   if (kind !== "scrypt" || !salt || !hash) return false;
   const expected = Buffer.from(hash, "base64url");
-  const given = scryptSync(password, Buffer.from(salt, "base64url"), expected.length);
+  const given = await new Promise<Buffer>((resolve, reject) =>
+    scrypt(password, Buffer.from(salt, "base64url"), expected.length, (err, key) => (err ? reject(err) : resolve(key))),
+  );
   return timingSafeEqual(given, expected);
 }
 

@@ -1,4 +1,5 @@
 import { REVIEW_URL, recordReviewClick } from "@/lib/rso/core";
+import { clientIp, rateLimited } from "@/lib/rateLimit";
 
 /* ==========================================================================
    GET /rv/{id} — the review link in a Radar Sold Out review request. Counts
@@ -10,7 +11,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const to = await recordReviewClick(id, req.headers.get("user-agent")).catch((err) => {
+  /* counted once per visitor and store a day; a visitor walking many links stops counting */
+  const ip = clientIp(req);
+  const count = !rateLimited(`rv|${ip}`, 20, 10 * 60_000) && !rateLimited(`rv|${ip}|${id}`, 1, 24 * 3_600_000);
+  const to = await recordReviewClick(id, req.headers.get("user-agent"), count).catch((err) => {
     console.error("[rso] review click", err);
     return REVIEW_URL;
   });

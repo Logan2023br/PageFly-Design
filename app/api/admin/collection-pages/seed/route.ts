@@ -1,4 +1,5 @@
 import { importBuiltInSets } from "@/lib/collectionPagesServer";
+import { upsellOrigin } from "@/lib/upsell/common";
 import { guard } from "../shared";
 
 /* POST /api/admin/collection-pages/seed — copy in the built-in sets that are
@@ -6,9 +7,11 @@ import { guard } from "../shared";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request) {
+export async function POST() {
   const denied = await guard();
   if (denied) return denied;
-  const added = await importBuiltInSets(new URL(request.url).origin);
+  /* the configured origin, never the request's Host: a forged Host must not
+     choose where the server fetches from */
+  const added = await importBuiltInSets(upsellOrigin());
   return Response.json({ ok: true, added });
 }

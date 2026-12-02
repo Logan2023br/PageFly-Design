@@ -1,4 +1,4 @@
-import { fail, json, requireKey } from "@/lib/upsell/api";
+import { fail, json, requireSystemKey } from "@/lib/upsell/api";
 import { UpsellError } from "@/lib/upsell/types";
 import { importRecap } from "@/lib/ursp/core";
 
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 const MAX_BYTES = 8 * 1024 * 1024;
 
 export async function POST(req: Request) {
-  const denied = requireKey(req);
+  const denied = requireSystemKey(req, "URSP_API_KEY");
   if (denied) return denied;
   try {
     if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES) throw new UpsellError("The body is too large.", 413);

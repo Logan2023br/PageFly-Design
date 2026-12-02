@@ -31,15 +31,19 @@ const bodySchema = z.object({
 
 export type AdminAuthResponse = { ok: true } | { ok: false; error: string };
 
-/* BRUTE FORCE. Failures are counted per address (10) and per username (30),
-   so neither rotating usernames from one address nor spreading one
-   username's guesses over many addresses gets far. The username limit is
-   the higher one because anyone can spend it: set at 10, ten wrong guesses
-   from anywhere would lock the real owner out. Past a limit nothing is
-   checked — not even a right password — until the window passes. */
+/* BRUTE FORCE. Attempts are counted per address (10) and per username
+   (100) BEFORE anything is awaited (a success lets the username off) —
+   counted only after a failure, a burst of parallel requests all passed the
+   check before the first failure was written. The username limit is the
+   high one because anyone can spend it: at 10, ten wrong guesses from
+   anywhere would lock the real owner out. Past a limit nothing is checked —
+   not even a right password — until the window passes. And at most a few
+   password checks run at once: each is a deliberately slow scrypt. */
 const FAILS = 10;
-const USER_FAILS = 30;
+const USER_FAILS = 100;
 const WINDOW = 15 * 60 * 1000;
+const MAX_CHECKING = 4;
+let checking = 0;
 
 export async function POST(request: Request) {
   let body: z.infer<typeof bodySchema>;
@@ -54,22 +58,30 @@ export async function POST(request: Request) {
 
   const byIp = `admin-login:ip:${clientIp(request)}`;
   const byUser = `admin-login:user:${body.username.trim().toLowerCase()}`;
-  if (signInLimits.isLimited(byIp, FAILS, WINDOW) || signInLimits.isLimited(byUser, USER_FAILS, WINDOW))
-    return Response.json(
-      { ok: false, error: "Too many attempts. Try again in 15 minutes." } satisfies AdminAuthResponse,
-      { status: 429 },
-    );
+  const tooMany = () =>
+    Response.json({ ok: false, error: "Too many attempts. Try again in 15 minutes." } satisfies AdminAuthResponse, { status: 429 });
+  if (signInLimits.isLimited(byIp, FAILS, WINDOW) || signInLimits.isLimited(byUser, USER_FAILS, WINDOW)) return tooMany();
+  /* counted now, synchronously — before any await */
+  signInLimits.hit(byIp, FAILS, WINDOW);
+  signInLimits.hit(byUser, USER_FAILS, WINDOW);
+  if (checking >= MAX_CHECKING)
+    return Response.json({ ok: false, error: "Busy — try again in a moment." } satisfies AdminAuthResponse, { status: 429 });
 
   let accountId: string | undefined;
   let pv = ownerFingerprint();
   if (!checkAdminCredentials(body.username, body.password)) {
-    const account = await getRepo()
-      .getAdminAccountByUsername(body.username)
-      .catch(() => null);
-    const ok = verifyAdminPassword(body.password, account?.passwordHash ?? DECOY_ADMIN_HASH);
+    checking++;
+    let account: Awaited<ReturnType<ReturnType<typeof getRepo>["getAdminAccountByUsername"]>> | null = null;
+    let ok = false;
+    try {
+      account = await getRepo()
+        .getAdminAccountByUsername(body.username)
+        .catch(() => null);
+      ok = await verifyAdminPassword(body.password, account?.passwordHash ?? DECOY_ADMIN_HASH);
+    } finally {
+      checking--;
+    }
     if (!account || !ok) {
-      signInLimits.hit(byIp, FAILS, WINDOW);
-      signInLimits.hit(byUser, USER_FAILS, WINDOW);
       /* One message for a wrong username and a wrong password alike — saying
          which was wrong confirms that a username exists. */
       return Response.json(
@@ -81,6 +93,8 @@ export async function POST(request: Request) {
     pv = accountFingerprint(account.passwordHash);
   }
 
+  /* the username is let off; the address is not — else one valid account,
+     signed into between guesses, would reset the address's count */
   signInLimits.clear(byUser);
   try {
     await setAdminSession(body.username, accountId, pv);

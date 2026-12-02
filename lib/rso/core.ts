@@ -1,4 +1,6 @@
 import "server-only";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { purposeKey } from "@/lib/session";
 
 import {
   ConfigMissing,
@@ -53,7 +55,9 @@ export const TRUSTPILOT_URL = "https://www.trustpilot.com/review/pagefly.io";
 export type ReviewWhere = "shopify" | "trustpilot";
 /* The review link in our messages goes through /rv/{id}: the click is counted on
    that store, then the customer lands on the App Store review form. */
-const reviewLink = (t: { id?: string }) => (t.id ? `${upsellOrigin()}/rv/${t.id}` : REVIEW_URL);
+/* /rv/{id}-{sig}: the id signed, so the links cannot be walked (/rv/1, /rv/2…) to mark stores clicked */
+const rvSig = (id: string) => createHmac("sha256", purposeKey("rso-review-link")).update(id).digest("base64url").slice(0, 12);
+const reviewLink = (t: { id?: string }) => (t.id ? `${upsellOrigin()}/rv/${t.id}-${rvSig(String(t.id))}` : REVIEW_URL);
 const TICK_MS = 5 * 60_000;
 const SCAN_EVERY_MS = 60 * 60_000;
 const TRACK_EVERY_MS = 15 * 60_000;
@@ -939,12 +943,22 @@ export async function startRemind(by: string): Promise<RemindState> {
 
 /** A click on /rv/{id}: counted on the store (link previews are not clicks). */
 /** Counts the click (not a link preview) and says where it goes on to: the App Store or Trustpilot. */
-export async function recordReviewClick(id: string, ua: string | null): Promise<string> {
-  if (!/^\d{1,18}$/.test(id) || !hasRsoDatabase()) return REVIEW_URL;
+export async function recordReviewClick(ref: string, ua: string | null, count = true): Promise<string> {
+  const m = /^(\d{1,18})(?:-([A-Za-z0-9_-]{12}))?$/.exec(ref);
+  if (!m || !hasRsoDatabase()) return REVIEW_URL;
+  const [, id, sig] = m;
+  const signed = !!sig && timingSafeEqual(Buffer.from(sig), Buffer.from(rvSig(id)));
+  if (sig && !signed) return REVIEW_URL;
   const pool = await db();
-  const { rows } = await pool.query<{ review_where: string | null }>("select review_where from rso_targets where id = $1", [id]);
+  const { rows } = await pool.query<{ review_where: string | null; review_message: string | null }>(
+    "select review_where, review_message from rso_targets where id = $1",
+    [id],
+  );
   const to = rows[0]?.review_where === "trustpilot" ? TRUSTPILOT_URL : REVIEW_URL;
-  if (!rows.length || (ua && /bot|crawler|spider|preview|facebookexternalhit|slackbot|whatsapp|telegram|discord|curl|wget/i.test(ua))) return to;
+  /* the bare /rv/{id} only counts for a message that was sent with it (before the links were signed) */
+  const legacy = !signed && new RegExp(`/rv/${id}(?![\\d-])`).test(rows[0]?.review_message ?? "");
+  if (!rows.length || !count || (!signed && !legacy)) return to;
+  if (ua && /bot|crawler|spider|preview|facebookexternalhit|slackbot|whatsapp|telegram|discord|curl|wget/i.test(ua)) return to;
   const { rowCount } = await pool.query(
     `update rso_targets set review_clicks = review_clicks + 1, review_clicked_at = coalesce(review_clicked_at, now()), updated_at = now()
       where id = $1 and review_asked_at is not null`,
