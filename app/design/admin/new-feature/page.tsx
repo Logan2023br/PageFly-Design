@@ -1,7 +1,7 @@
 import { AdminShell } from "@/components/admin/AdminShell";
 import { adminGate } from "@/components/admin/adminGate";
 import { CrispLink, Pill } from "@/components/admin/upsell/bits";
-import { EmptyState, FunnelTiles, RunStatus, SectionTabs, pct, type Tile } from "@/components/admin/section/Section";
+import { EmptyState, ExistingConversations, FunnelTiles, RunStatus, SectionTabs, pct, type Tile } from "@/components/admin/section/Section";
 import { ImportSheet, MessageBox, RowButton, RunControls, SettingsForm } from "@/components/admin/nff/Controls";
 import { importSheetEmail } from "@/lib/nff/importSheet";
 import { vnTime } from "@/lib/ucp2/core";
@@ -125,7 +125,8 @@ function Card({ t }: { t: NffTarget }) {
           {t.email && <span className="text-[12px] text-pf-faint">{t.email}</span>}
         </div>
         <div className="grid justify-items-end gap-1 text-[12px] text-pf-faint">
-          <CrispLink href={t.ticket_link} />
+          {t.status === "sent" ? <CrispLink href={t.ticket_link} label="Mở hội thoại tin giới thiệu" /> : <span>Sẽ mở hội thoại mới (qua email)</span>}
+          <ExistingConversations list={t.conversations ?? (t.status !== "sent" && t.session_id ? [{ session_id: t.session_id, link: t.ticket_link }] : [])} />
           {t.sent_at && (
             <span>
               Gửi {short(t.sent_at)} · {t.read_at ? `đã xem ${short(t.read_at)}` : "chưa xem"}

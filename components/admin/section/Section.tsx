@@ -251,3 +251,30 @@ export function HowItWorks({ title = "Cách hoạt động", children }: { title
     </details>
   );
 }
+
+/* ---------------------------------------------------------------- Crisp */
+
+export type ExistingConversation = { session_id: string; link: string | null; subject?: string | null; updated_at?: string | null };
+
+/**
+ * The Crisp conversations the customer already had. Shown so the team knows
+ * them; an offer or an introduction never goes in them — it opens a new one.
+ */
+export function ExistingConversations({ list, max = 3 }: { list: ExistingConversation[] | null | undefined; max?: number }) {
+  const all = list ?? [];
+  if (!all.length) return <span className="text-[11.5px] text-pf-faint">Chưa có hội thoại Crisp nào trước đó</span>;
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-pf-muted">
+      <span>Đã có {all.length} hội thoại:</span>
+      {all.slice(0, max).map((c, i) =>
+        c.link ? (
+          <a key={c.session_id} href={c.link} target="_blank" rel="noreferrer" className="text-pf-primary-hi hover:underline" title={c.subject ?? undefined}>
+            {c.subject?.trim() ? c.subject.trim().slice(0, 28) : `#${i + 1}`}
+            {c.updated_at ? ` · ${c.updated_at.slice(5, 10).split("-").reverse().join("/")}` : ""}
+          </a>
+        ) : null,
+      )}
+      {all.length > max && <span className="text-pf-faint">+{all.length - max}</span>}
+    </span>
+  );
+}

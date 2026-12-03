@@ -3,7 +3,7 @@ import "server-only";
 import { getRepo } from "@/lib/db";
 import { fillTemplate, longDate, newMessageId } from "@/lib/upsell/common";
 import { UpsellError } from "@/lib/upsell/types";
-import { conversationMessages, crispSender, resolveConversation, reviewCheck, sendInConversation, sendInNewConversation, sendNote } from "./clients";
+import { conversationMessages, crispSender, resolveConversation, reviewCheck, sendInConversation, sendInNewConversation } from "./clients";
 import { db, logEvent, tx, type Db } from "./db";
 import { getSsuSettings, type SsuSettings } from "./settings";
 import { CARE_KINDS, titleOfSlug, type SsuCustomer, type SsuMessage, type SsuMessageKind } from "./types";
@@ -379,24 +379,13 @@ export async function sendOne(id: string, actor = "system"): Promise<SendOutcome
     `Customer picked a Store set template in PageFly. If they reply, please mention ${pic}.`;
   try {
     const sender = await crispSender(pic, cfg.sender_avatar);
-    /* ONE conversation per customer for everything the upsell sends, chosen
-       with the first message and kept:
-         in-app — the customer's latest conversation opened from the chatbox
-                  in the PageFly app: the message pops up there when they are
-                  next online. It is their support conversation, so its
-                  state is left as it was (resolved stays resolved, an open
-                  one is not closed under the support team).
-         email  — otherwise a new conversation, which Crisp can only email;
-                  ours alone, so it is resolved after each message. */
-    const inapp = review.conversations.find((c) => c.inapp);
-    if (!session && inapp) {
-      session = inapp.session_id;
-      ticket = inapp.link;
-      channel = "inapp";
-      await sendInConversation(session, content, sender);
-      await sendNote(session, note);
-      if (inapp.state === "resolved") await resolveConversation(session);
-    } else if (session) {
+    /* ONE conversation per customer for everything the upsell sends: the
+       first message always opens a NEW one (Crisp can only email it) — never
+       a conversation the customer already has, which stay listed on the
+       card. The care messages after it follow in that same conversation.
+       Customers first messaged in their in-app chatbox (crisp_channel
+       'inapp', before this rule) keep theirs, left in the state it was. */
+    if (session) {
       await sendInConversation(session, content, sender);
       const was = review.conversations.find((c) => c.session_id === session)?.state;
       if (channel !== "inapp" || was === "resolved") await resolveConversation(session);

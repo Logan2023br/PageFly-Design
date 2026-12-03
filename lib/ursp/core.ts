@@ -28,7 +28,7 @@ import { UpsellError } from "@/lib/upsell/types";
 import { classifyCategories, readAfterDone, readReply, summarizeReply } from "./ai";
 import { db, getState, hasUrspDatabase, logEvent, setState, tx } from "./db";
 import { campaignOver, getUrspSettings, runState, saveUrspSettings, type UrspSettings } from "./settings";
-import { SEGMENTS, SKIP_REASONS, URSP_PICS, isPic, unnumbered, type Segment, type SkipCode, type UrspTarget } from "./types";
+import { SEGMENTS, SKIP_REASONS, URSP_PICS, isPic, unnumbered, type KnownConversation, type Segment, type SkipCode, type UrspTarget } from "./types";
 
 /* ==========================================================================
    Upsell Responsive: who gets Logan's offer, the offer, and what came of it.
@@ -544,18 +544,24 @@ async function addTarget(n: NewTarget, cfg: UrspSettings, actor: string): Promis
   }
   let session_id = n.session_id ?? null;
   let ticket_link = n.ticket_link ?? null;
-  if (!skip && n.segment === "active") {
+  /* the conversations the customer already has, to show; the offer never goes in
+     them — it opens a new conversation (by email) when it is sent */
+  let conversations: KnownConversation[] = n.session_id ? [{ session_id: n.session_id, link: n.ticket_link ?? null, subject: "Ticket Recap" }] : [];
+  if (!skip) {
     if (!facts.email) skip = { code: "no_email", reason: SKIP_REASONS.no_email };
     else {
-      /* talked to support before: the message goes in their latest
-         conversation; never: a new one is opened when it is sent */
       const r = await reviewCheck(facts.email);
-      if (r.conversations[0]) {
+      for (const c of r.conversations)
+        if (!conversations.some((k) => k.session_id === c.session_id))
+          conversations.push({ session_id: c.session_id, link: c.link, subject: c.subject, updated_at: c.updated_at, inapp: c.inapp });
+      /* Active: the latest one, for the customer's segments (dev / bad review) */
+      if (n.segment === "active" && r.conversations[0]) {
         session_id = r.conversations[0].session_id;
         ticket_link = r.conversations[0].link;
       }
     }
   }
+  conversations = conversations.slice(0, 20);
 
   const status = skip ? "skipped" : n.hold ? "held" : cfg.mode === "auto" ? "approved" : "pending";
   /* test running: the half with fewer stores of this segment; stopped: the message kept. A held one is given its half later. */
@@ -585,18 +591,19 @@ async function addTarget(n: NewTarget, cfg: UrspSettings, actor: string): Promis
       variant,
       firstAc2 ? (facts.pf_plan ?? (facts.pf_price === 0 ? "Free" : null)) : null,
       facts.phone,
+      JSON.stringify(conversations),
     ];
     const { rows } = await c.query<{ id: string }>(
       `insert into ursp_targets (segment, store_domain, recap_key, email, store_name, country, shopify_plan, pf_plan, pf_price, pages_published,
-                                 session_id, ticket_link, source, status, skip_code, skip_reason, message, approved_by, first_price, first_ac2_at, variant, first_plan, phone)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19, case when $19::numeric is null then null else now() end, $20, $21, $22)
+                                 session_id, ticket_link, source, status, skip_code, skip_reason, message, approved_by, first_price, first_ac2_at, variant, first_plan, phone, conversations)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19, case when $19::numeric is null then null else now() end, $20, $21, $22, $23::jsonb)
        on conflict (segment, store_domain) do update set
          recap_key = excluded.recap_key, email = excluded.email, store_name = excluded.store_name, country = excluded.country,
          shopify_plan = excluded.shopify_plan, pf_plan = excluded.pf_plan, pf_price = excluded.pf_price, pages_published = excluded.pages_published,
          session_id = excluded.session_id, ticket_link = excluded.ticket_link, source = excluded.source, status = excluded.status,
          skip_code = excluded.skip_code, skip_reason = excluded.skip_reason, message = excluded.message, approved_by = excluded.approved_by,
          first_price = excluded.first_price, first_ac2_at = excluded.first_ac2_at, variant = excluded.variant, first_plan = excluded.first_plan,
-         phone = coalesce(excluded.phone, ursp_targets.phone), updated_at = now()
+         phone = coalesce(excluded.phone, ursp_targets.phone), conversations = excluded.conversations, updated_at = now()
        where ursp_targets.status = 'skipped'
        returning id`,
       vals,
@@ -1054,35 +1061,23 @@ async function sendOne(t: UrspTarget, cfg: UrspSettings, actor: string): Promise
   const text = withDeadline(draft, until);
   const sender = await crispSender(cfg.sender_name, "");
   try {
-    let sid = t.session_id;
-    let link = t.ticket_link;
-    /* Recap: the support ticket itself. Active: the customer's last
-       conversation, when they have one — else a new one, below. */
-    if (sid) {
-      /* support may be mid-chat there: wait until it is over */
-      const wait = busyUntil(await conversationMessages(sid), cfg);
-      if (wait) {
-        await p.query("update ursp_targets set status = 'approved', wait_until = $2, updated_at = now() where id = $1", [t.id, wait]);
-        return;
-      }
-      await sendInConversation(sid, text, sender);
-      await sendNote(sid, noteText(t, cfg, draft.includes("{deadline}") ? until : null)).catch(() => undefined);
-      await resolveConversation(sid).catch(() => undefined);
-    } else if (t.segment === "recap") {
-      throw new Error("Không có session Crisp");
-    } else {
-      if (!t.email) throw new Error("Không có email");
-      const r = await sendInNewConversation({
-        email: t.email,
-        nickname: t.store_name || t.store_domain,
-        subject: cfg.active_subject,
-        content: text,
-        sender,
-        note: noteText(t, cfg, draft.includes("{deadline}") ? until : null),
-      });
-      sid = r.session_id;
-      link = r.ticket_link;
-    }
+    /* Always a NEW conversation (it reaches the customer by email), never the
+       support ticket or a conversation they already have — those are kept in
+       `conversations`, to show. The reminder and the review request follow in
+       this new one. */
+    if (!t.email) throw new Error("Không có email để mở hội thoại mới");
+    const before: KnownConversation[] = t.conversations ?? (t.session_id ? [{ session_id: t.session_id, link: t.ticket_link }] : []);
+    const r = await sendInNewConversation({
+      email: t.email,
+      nickname: t.store_name || t.store_domain,
+      subject: cfg.active_subject,
+      content: text,
+      sender,
+      note: noteText(t, cfg, draft.includes("{deadline}") ? until : null),
+    });
+    const sid = r.session_id;
+    const link = r.ticket_link;
+    await p.query("update ursp_targets set conversations = $2::jsonb where id = $1", [t.id, JSON.stringify(before)]);
     await tx(async (c) => {
       await c.query(
         `update ursp_targets set status = 'sent', sent_at = now(), sent_by = $2, message = $3, session_id = $4, ticket_link = $5, offer_until = $6,

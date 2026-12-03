@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CrispLink, Pill, PhoneLine } from "@/components/admin/upsell/bits";
-import { EmptyState } from "@/components/admin/section/Section";
+import { EmptyState, ExistingConversations } from "@/components/admin/section/Section";
 import { CaseNotes, DoneButton, QueueActions, SendAnyway, TrackButton } from "./Controls";
 import { HREF, SEG_TONE, short } from "./shared";
 import { deadlineText } from "@/lib/ursp/core";
@@ -154,7 +154,8 @@ export function SentTable({ rows, followupHours, notes, focus }: { rows: UrspTar
                   <span className="whitespace-nowrap text-pf-text">Gửi {short(t.sent_at)}</span>
                   <Msg text={t.message} />
                   {t.followup_sent_at && <Msg text={t.followup_message} label="Xem tin nhắc lại" />}
-                  <CrispLink href={t.ticket_link} label="Mở ticket" />
+                  <CrispLink href={t.ticket_link} label="Mở hội thoại tin mời" />
+                  <ExistingConversations list={t.conversations} />
                   {t.whatsapp_sent_at ? (
                     <span className="whitespace-nowrap text-[11.5px] text-pf-success">WhatsApp {short(t.whatsapp_sent_at)}</span>
                   ) : t.whatsapp_skipped_at ? (
@@ -318,16 +319,17 @@ function QueueCard({ t }: { t: UrspTarget }) {
         <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
           {followup && <Pill tone="warn">Tin nhắc lại</Pill>}
           <Pill tone={status === "failed" ? "bad" : status === "pending" ? "primary" : "muted"}>{STATUS_LABEL[status] ?? status}</Pill>
-          {t.wait_until && <span className="text-pf-muted">đợi ticket yên tới {short(t.wait_until)}</span>}
-          {!followup && t.segment === "active" && <span className="text-pf-muted">{t.session_id ? "gửi vào hội thoại gần nhất của khách" : "sẽ mở hội thoại mới"}</span>}
+          {t.wait_until && <span className="text-pf-muted">đợi hội thoại yên tới {short(t.wait_until)}</span>}
+          {!followup && <span className="text-pf-muted">sẽ mở hội thoại mới (qua email)</span>}
         </div>
+        {!followup && <ExistingConversations list={t.conversations ?? (t.session_id ? [{ session_id: t.session_id, link: t.ticket_link }] : [])} />}
         {followup && (
           <p className="text-[11.5px] text-pf-muted">
             Tin mời gửi {short(t.sent_at)} · khách xem {short(t.read_at)} · chưa trả lời
           </p>
         )}
         {error && <p className="text-[12px] text-pf-danger">{error}</p>}
-        <CrispLink href={t.ticket_link} label="Mở ticket" />
+        {followup && <CrispLink href={t.ticket_link} label="Mở hội thoại tin mời" />}
       </div>
       <QueueActions id={t.id} status={status} message={(followup ? t.followup_message : t.message) ?? ""} followup={followup} />
     </article>

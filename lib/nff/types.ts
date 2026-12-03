@@ -30,6 +30,8 @@ export type NffTarget = {
   email: string | null;
   session_id: string | null;
   ticket_link: string | null;
+  /** the conversations the store already had; the introduction opened a new one */
+  conversations: { session_id: string; link: string | null; subject?: string | null; updated_at?: string | null }[] | null;
   ursp_id: string | null;
   ursp_stage: string | null;
   source: string | null;

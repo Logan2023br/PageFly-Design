@@ -43,8 +43,8 @@ export const NFF_DEFAULTS = {
     "https://image.crisp.chat/avatar/operator/11c92319-89c1-42be-b4da-2bf5e40568c3/120/?avatar=https%3A%2F%2Fstorage.crisp.chat%2Fusers%2Favatar%2Foperator%2F-%2F6%2F1%2Fa%2F9%2F61a991f5c29c8c00%2Favatar_7ov3o3.jpg",
   /** empty: the built-in message above */
   template: "",
-  /** a conversation with a message this recent: support may be mid-chat, the message waits */
-  quiet_minutes: 30,
+  /** the new conversation's subject — the email's subject line too */
+  subject: "New PageFly features for your store",
   /** how long a sent store is followed (read, reply) */
   tracking_days: 30,
 } as const;
@@ -57,7 +57,7 @@ export const NFF_HELP: Record<NffKey, string> = {
   sender_avatar: "Link ảnh avatar người gửi trên Crisp (mặc định: avatar của Logan). Để trống: tự lấy avatar của operator cùng tên trên Crisp",
   template:
     "Tin giới thiệu tính năng mới. Biến: {name} (tên store) {store} (domain bỏ .myshopify.com, dùng trong link) {pic}. Link: [chữ](https://…) — đừng bọc link trong **…** (Crisp không hiểu, hiện nguyên ký tự); in đậm chữ thường: **…**. Để trống dùng mẫu mặc định. Đổi mẫu thì tin đang Chờ duyệt được soạn lại",
-  quiet_minutes: "Hội thoại có tin nhắn trong bấy nhiêu phút gần nhất (khách đang chat với support) thì tin đợi, gửi sau",
+  subject: "Tiêu đề hội thoại mới / email của tin giới thiệu (tin luôn mở hội thoại mới, không gửi vào hội thoại khách đã có)",
   tracking_days: "Theo dõi đã xem / phản hồi bấy nhiêu ngày sau khi gửi",
 };
 

@@ -102,7 +102,7 @@ function WhatsappCard({ t, cfg }: { t: UrspTarget; cfg: UrspSettings }) {
           </span>
         )}
         <div className="flex flex-wrap items-center gap-3">
-          <CrispLink href={t.ticket_link} label="Mở ticket" />
+          <CrispLink href={t.ticket_link} label="Mở hội thoại tin mời" />
           <Link href={`${HREF}?tab=sent&q=${encodeURIComponent(t.store_domain)}#case-${t.id}`} className="text-[12px] text-pf-primary-hi hover:underline">
             Xem case
           </Link>

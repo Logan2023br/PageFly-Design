@@ -88,7 +88,7 @@ export const URSP_HELP: Record<UrspKey, string> = {
   offer_days: "Ưu đãi có hiệu lực bấy nhiêu ngày kể từ lúc gửi — {offer_days} và {deadline} (ngày hết hạn, điền lúc gửi) trong tin. Hết hạn thì không nhắc lại",
   recap_template: `Tin cho phân khúc Recap (gửi vào chính ticket support đó). Biến: ${VARS}. Để trống dùng mẫu mặc định.`,
   active_template: `Tin cho phân khúc Active (vào hội thoại Crisp gần nhất của khách, chưa có thì mở hội thoại mới đi qua email). Biến: ${VARS}. Để trống dùng mẫu mặc định.`,
-  active_subject: "Tiêu đề hội thoại / email cho phân khúc Active",
+  active_subject: "Tiêu đề hội thoại mới / email của tin mời (cả Recap và Active: tin mời luôn mở hội thoại mới)",
   recap_template_b: `A/B test — bản B cho phân khúc Recap. Biến: ${VARS}. Để trống dùng mẫu B mặc định.`,
   active_template_b: `A/B test — bản B cho phân khúc Active. Biến: ${VARS}. Để trống dùng mẫu B mặc định.`,
   followup_template_b: `A/B test — tin nhắc lại của bản B. Biến: ${VARS}. Để trống dùng mẫu B mặc định.`,

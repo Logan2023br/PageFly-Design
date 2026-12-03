@@ -210,7 +210,7 @@ export default async function UrspPage(props: PageProps<"/design/admin/responsiv
         />
         <QueueSection
           title="Chờ gửi"
-          note="Đã duyệt (hoặc tự động), sẽ gửi ở lần chạy tới — tin vào ticket support vừa có người nhắn thì đợi ticket yên rồi gửi."
+          note="Đã duyệt (hoặc tự động), sẽ gửi ở lần chạy tới. Tin mời mở hội thoại mới; tin nhắc lại đợi hội thoại đó yên rồi gửi."
           list={waiting}
           empty="Không có tin nào chờ gửi."
         />

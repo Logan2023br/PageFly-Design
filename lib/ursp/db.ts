@@ -160,6 +160,9 @@ alter table ursp_targets add column if not exists whatsapp_sent_at timestamptz;
 alter table ursp_targets add column if not exists whatsapp_sent_by text;
 alter table ursp_targets add column if not exists whatsapp_skipped_at timestamptz;
 alter table ursp_targets add column if not exists whatsapp_skipped_by text;
+-- the Crisp conversations the customer already had when the store was found (the Recap ticket among them);
+-- the offer itself always opens a new conversation (session_id / ticket_link once sent)
+alter table ursp_targets add column if not exists conversations jsonb;
 create index if not exists ursp_targets_status on ursp_targets (status, created_at desc);
 create index if not exists ursp_targets_domain on ursp_targets (store_domain);
 create index if not exists ursp_targets_sent on ursp_targets (sent_at desc);

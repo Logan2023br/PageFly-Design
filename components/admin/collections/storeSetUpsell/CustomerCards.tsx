@@ -201,7 +201,7 @@ function CustomerCard({ c, editDays }: { c: CustomerListRow; editDays: number })
             <CrispLink href={c.ticket_link} label="Tin upsell" />
             {c.crisp_channel && (
               <span className="text-[11.5px] text-pf-muted">
-                {c.crisp_channel === "inapp" ? "gửi vào chat box in-app" : "gửi qua email (khách chưa có chat in-app)"}
+                {c.crisp_channel === "inapp" ? "gửi vào chat box in-app (trước khi đổi sang hội thoại mới)" : "gửi trong hội thoại mới (qua email)"}
               </span>
             )}
           </div>

@@ -3,13 +3,10 @@ import "server-only";
 import {
   conversationMessages,
   crispSender,
-  resolveConversation,
   reviewCheck,
-  sendInConversation,
+  sendInNewConversation,
   sendNote,
-  ticketLink,
 } from "@/lib/storeSetUpsell/clients";
-import { connection } from "@/lib/storeSetUpsell/settings";
 import { UpsellError } from "@/lib/upsell/types";
 import { readReply } from "./ai";
 import { db, getState, hasNffDatabase, logEvent, setState } from "./db";
@@ -24,9 +21,10 @@ import type { NffTarget } from "./types";
 
      collect  every 10 minutes: each handled case not here yet becomes a
               message on Chờ duyệt (one per store, ever)
-     send     every 5 minutes: what was approved goes into the store's latest
-              Crisp conversation, once it has been quiet for quiet_minutes;
-              then a note (FL: go on supporting and guiding them) and resolved
+     send     every 5 minutes: what was approved opens a NEW Crisp
+              conversation (it reaches them by email) with a note (FL: go on
+              supporting and guiding them), resolved — never a conversation
+              they already had; those are kept in `conversations`, to show
      track    every hour per store: read? replied? Haiku keeps only their
               words about the features and which one they want; a note tells
               FL to go on supporting them, and the admin's bell rings
@@ -109,13 +107,6 @@ export async function recompose(): Promise<number> {
 
 /* ---------------------------------------------------------------- send */
 
-async function quiet(sid: string, minutes: number): Promise<boolean> {
-  if (!minutes) return true;
-  const msgs = await conversationMessages(sid).catch(() => []);
-  const last = Math.max(0, ...msgs.map((m) => m.timestamp ?? 0));
-  return Date.now() - last > minutes * 60_000;
-}
-
 export type SendResult = { sent: number; waited: number; failed: number };
 
 export async function runSend(): Promise<SendResult> {
@@ -129,26 +120,25 @@ export async function runSend(): Promise<SendResult> {
   for (const t of rows) {
     try {
       if (!t.message?.trim()) throw new Error("Tin nhắn trống");
-      /* the store's latest conversation, read now; else the one the responsive case used */
-      let sid = t.session_id;
-      if (t.email) {
-        const latest = (await reviewCheck(t.email).catch(() => null))?.conversations[0]?.session_id ?? null;
-        if (latest && latest !== sid) {
-          sid = latest;
-          await p.query(`update nff_targets set session_id = $2, ticket_link = $3 where id = $1`, [t.id, sid, ticketLink(await connection("crisp_website_id"), sid)]);
-        }
-      }
-      if (!sid) throw new Error("Store chưa có hội thoại Crisp");
-      if (!(await quiet(sid, cfg.quiet_minutes))) {
-        out.waited++;
-        continue;
-      }
-      await sendInConversation(sid, t.message, sender);
-      await sendNote(
-        sid,
-        `[Feedback New Feature] ${cfg.sender_name} introduced PageFly's new features (Funnel Builder, Bundles, Post-purchase offer) to this customer. FL: please continue to support and guide the customer when they reply.`,
-      );
-      await resolveConversation(sid).catch(() => undefined);
+      if (!t.email) throw new Error("Không có email để mở hội thoại mới");
+      /* the conversations they already had (the Upsell Responsive case's among them), to show */
+      const known = (await reviewCheck(t.email).catch(() => null))?.conversations ?? [];
+      const before: NonNullable<NffTarget["conversations"]> = known.map((c) => ({ session_id: c.session_id, link: c.link, subject: c.subject, updated_at: c.updated_at }));
+      if (t.session_id && !before.some((c) => c.session_id === t.session_id)) before.unshift({ session_id: t.session_id, link: t.ticket_link, subject: null, updated_at: null });
+      const created = await sendInNewConversation({
+        email: t.email,
+        nickname: t.store_name || t.store_domain,
+        subject: cfg.subject,
+        content: t.message,
+        sender,
+        note: `[Feedback New Feature] ${cfg.sender_name} introduced PageFly's new features (Funnel Builder, Bundles, Post-purchase offer) to this customer. FL: please continue to support and guide the customer when they reply.`,
+      });
+      await p.query(`update nff_targets set session_id = $2, ticket_link = $3, conversations = $4::jsonb where id = $1`, [
+        t.id,
+        created.session_id,
+        created.ticket_link,
+        JSON.stringify(before.slice(0, 20)),
+      ]);
       await p.query(`update nff_targets set status = 'sent', sent_at = now(), error = null, updated_at = now() where id = $1`, [t.id]);
       await logEvent(t.id, "sent", t.approved_by ?? "system");
       out.sent++;

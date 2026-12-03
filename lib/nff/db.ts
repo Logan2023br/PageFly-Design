@@ -52,6 +52,9 @@ create index if not exists nff_targets_status on nff_targets (status, created_at
 -- where the store came from (Upsell Responsive, or an imported sheet) and a note (the sheet's priority)
 alter table nff_targets add column if not exists source text;
 alter table nff_targets add column if not exists note text;
+-- the Crisp conversations the store already had when it was sent: shown, never written in —
+-- the introduction opens a new conversation (session_id / ticket_link once sent)
+alter table nff_targets add column if not exists conversations jsonb;
 
 create table if not exists nff_events (
   id          bigserial primary key,

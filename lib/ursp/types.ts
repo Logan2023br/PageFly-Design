@@ -163,6 +163,8 @@ export type UrspTarget = {
   phone: string | null;
   crisp_phone: string | null;
   contact_checked_at: string | null;
+  /** the Crisp conversations the customer already had — shown, never written in: the offer opens a new one */
+  conversations: KnownConversation[] | null;
   whatsapp_sent_at: string | null;
   whatsapp_sent_by: string | null;
   whatsapp_skipped_at: string | null;
@@ -170,6 +172,8 @@ export type UrspTarget = {
   created_at: string;
   updated_at: string;
 };
+
+export type KnownConversation = { session_id: string; link: string | null; subject?: string | null; updated_at?: string | null; inapp?: boolean };
 
 /** The numbers to try on WhatsApp, the store's first, each once. */
 export function phonesOf(t: Pick<UrspTarget, "phone" | "crisp_phone">): { label: string; phone: string }[] {

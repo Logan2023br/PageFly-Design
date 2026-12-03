@@ -253,11 +253,14 @@ export function RecentRecap({ rows }: { rows: Awaited<ReturnType<typeof recentRe
         <p>
           <strong className="text-pf-text">Recap:</strong> mọi row mới của tab Recap v11 (từ lúc bấm Bắt đầu), không cần category responsive (bật lại ở Cài
           đặt: recap_only_responsive = 1, Haiku kiểm tra). Resolution là &quot;Đợi TS check&quot; / &quot;Hết ca chưa giải quyết&quot; thì bỏ qua. Store vẫn phải đủ
-          điều kiện như dưới. Tin gửi thẳng vào chính ticket đó, kèm note nội bộ, rồi resolved.
+          điều kiện như dưới.
         </p>
         <p>
-          <strong className="text-pf-text">Active:</strong> mỗi giờ đọc danh sách store của AC2, lấy store hoạt động trong hôm nay (giờ VN). Khách đã có hội thoại
-          Crisp thì gửi vào hội thoại gần nhất, chưa có thì mở hội thoại mới (đi qua email).
+          <strong className="text-pf-text">Active:</strong> mỗi giờ đọc danh sách store của AC2, lấy store hoạt động trong hôm nay (giờ VN).
+        </p>
+        <p>
+          <strong className="text-pf-text">Gửi:</strong> tin mời luôn mở một hội thoại Crisp mới (tới khách qua email), kèm note nội bộ, rồi resolved — không
+          gửi vào ticket support hay hội thoại khách đã có (các hội thoại đó vẫn hiện ở từng store). Tin nhắc lại và tin xin review đi tiếp trong hội thoại mới này.
         </p>
         <p>
           <strong className="text-pf-text">Cả hai:</strong> Shopify trả phí (không dev / partner / trial), không quá max_published_pages page publish, chưa gỡ app, mỗi
