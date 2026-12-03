@@ -308,6 +308,26 @@ export async function reviewCheck(email: string): Promise<ReviewCheck> {
   return { conversations, app_review: best };
 }
 
+/**
+ * The phone the customer gave Crisp: on the conversation, else on their
+ * contact profile. null when neither has one, or Crisp did not answer.
+ */
+export async function crispPhone(sid: string | null, email: string | null): Promise<string | null> {
+  const clean = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).trim() || null : null);
+  if (sid) {
+    const m = await crisp<{ phone?: string }>("GET", `/conversation/${sid}/meta`).catch(() => null);
+    const p = m && ok(m) ? clean(m.body?.data?.phone) : null;
+    if (p) return p;
+  }
+  const want = email?.trim().toLowerCase();
+  if (want) {
+    const r = await crisp<{ person?: { phone?: string } }>("GET", `/people/profile/${encodeURIComponent(want)}`).catch(() => null);
+    const p = r && ok(r) ? clean(r.body?.data?.person?.phone) : null;
+    if (p) return p;
+  }
+  return null;
+}
+
 export function ticketLink(wid: string, sid: string): string {
   return `https://app.crisp.chat/website/${wid}/inbox/${sid}/`;
 }

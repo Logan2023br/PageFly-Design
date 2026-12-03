@@ -5,7 +5,9 @@ import { scheduleSheetSync } from "@/lib/ursp/sheetLog";
 
 /* POST /api/admin/ursp/targets/{id} — {action, text?}: approve (with an
    edited text), edit, skip, retry, send_anyway (a skipped store, by hand),
-   done / undone (Đã xử lý xong), track (check Crisp and AC2 now). */
+   done / undone (Đã xử lý xong), track (check Crisp and AC2 now),
+   whatsapp {state: sent|skipped|none} (marked by hand), contact (look the
+   phones up again). */
 export const dynamic = "force-dynamic";
 
 const ACTIONS: TargetAction[] = [
@@ -31,6 +33,8 @@ const ACTIONS: TargetAction[] = [
   "skip_followup",
   "edit_followup",
   "retry_followup",
+  "whatsapp",
+  "contact",
 ];
 
 export async function POST(req: Request, ctx: RouteContext<"/api/admin/ursp/targets/[id]">) {
@@ -40,7 +44,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/admin/ursp/targ
     const body = await readJson(req);
     const action = body.action as TargetAction;
     if (!ACTIONS.includes(action)) return json({ ok: false, error: `action: ${ACTIONS.join(", ")}.` }, 400);
-    await targetAction(id, action, (await readAdminName()) ?? "admin", typeof body.text === "string" ? body.text : undefined, typeof body.pic === "string" ? body.pic : undefined);
+    await targetAction(id, action, (await readAdminName()) ?? "admin", action === "whatsapp" ? String(body.state ?? "") : typeof body.text === "string" ? body.text : undefined, typeof body.pic === "string" ? body.pic : undefined);
     scheduleSheetSync();
     return json({ ok: true });
   } catch (err) {

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FIELD } from "../collections/shared";
 import { Button } from "../../ui";
 import { ErrorLine, useAct } from "../upsell/bits";
+import { RunButtons, SendModeSwitch } from "../section/RunButtons";
 import { URSP_PICS } from "@/lib/ursp/types";
 
 /* The Upsell Responsive screen's buttons. Each posts, then the server-rendered
@@ -14,28 +15,7 @@ const row = (id: string) => `/api/admin/ursp/targets/${id}`;
 
 /** Bắt đầu / Tạm dừng, and Cập nhật ngay while it runs. */
 export function RunControls({ on }: { on: boolean }) {
-  const [run, busy, error] = useAct();
-  return (
-    <div className="grid justify-items-end gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        {on ? (
-          <Button size="sm" variant="ghost" icon="Pause" disabled={busy} onClick={() => void run(RUN, { action: "pause" })}>
-            Tạm dừng
-          </Button>
-        ) : (
-          <Button size="sm" icon="Play" disabled={busy} onClick={() => void run(RUN, { action: "start" })}>
-            Bắt đầu
-          </Button>
-        )}
-        {on && (
-          <Button size="sm" icon="RefreshCw" disabled={busy} onClick={() => void run(RUN, { action: "run" })}>
-            {busy ? "Đang chạy…" : "Cập nhật ngay"}
-          </Button>
-        )}
-      </div>
-      <ErrorLine error={error} />
-    </div>
-  );
+  return <RunButtons url={RUN} on={on} />;
 }
 
 const MODES = [
@@ -45,34 +25,7 @@ const MODES = [
 
 /** Chờ duyệt / Tự động gửi — the `mode` setting, from the Chờ gửi tab. */
 export function ModeSwitch({ mode }: { mode: string }) {
-  const [run, busy, error] = useAct();
-  const current = MODES.find((m) => m.id === mode) ?? MODES[1];
-  return (
-    <div className="grid gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="radiogroup" aria-label="Chế độ gửi" className="flex gap-1 rounded-xl border border-pf-border bg-pf-bg-deep p-1">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={current.id === m.id}
-              disabled={busy}
-              onClick={() => current.id !== m.id && void run("/api/admin/ursp/settings", { mode: m.id })}
-              className={`rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                current.id === m.id ? (m.id === "auto" ? "bg-pf-warn text-black" : "bg-pf-primary text-white") : "text-pf-muted hover:text-pf-text"
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-        <span className="text-[12px] text-pf-muted">{current.hint}</span>
-      </div>
-      <p className="text-[11.5px] text-pf-faint">Đổi chế độ chỉ áp dụng cho store tìm thấy từ giờ; tin đang ở Chờ duyệt vẫn chờ bạn duyệt.</p>
-      <ErrorLine error={error} />
-    </div>
-  );
+  return <SendModeSwitch url="/api/admin/ursp/settings" mode={mode} modes={MODES} fallback="auto" note="Đổi chế độ chỉ áp dụng cho store tìm thấy từ giờ; tin đang ở Chờ duyệt vẫn chờ bạn duyệt." />;
 }
 
 /**
@@ -706,6 +659,19 @@ export function TrackButton({ id }: { id: string }) {
     <div className="grid gap-1">
       <button type="button" disabled={busy} onClick={() => void run(row(id), { action: "track" })} className="text-left text-[11px] text-pf-faint hover:text-pf-text">
         {busy ? "Đang kiểm tra…" : "Kiểm tra lại"}
+      </button>
+      <ErrorLine error={error} />
+    </div>
+  );
+}
+
+/** Looks the store's phones up again: AC2's, and the one the customer gave Crisp. */
+export function ContactButton({ id, none }: { id: string; none: boolean }) {
+  const [run, busy, error] = useAct();
+  return (
+    <div className="grid gap-1">
+      <button type="button" disabled={busy} onClick={() => void run(row(id), { action: "contact" })} className="text-left text-[11.5px] text-pf-faint hover:text-pf-text">
+        {busy ? "Đang tìm…" : none ? "Tìm số điện thoại" : "Tìm lại số"}
       </button>
       <ErrorLine error={error} />
     </div>

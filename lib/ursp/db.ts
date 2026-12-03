@@ -150,6 +150,16 @@ alter table ursp_targets add column if not exists slack_at timestamptz;
 -- the PageFly plan when AC2 first saw the store (beside first_price), and the plan it upgraded from
 alter table ursp_targets add column if not exists first_plan text;
 alter table ursp_targets add column if not exists upgraded_from text;
+-- how to reach the store outside Crisp: the Shopify store's phone (AC2) and the one the customer gave Crisp;
+-- contact_checked_at: both looked up once (AC2 again with the slow check)
+alter table ursp_targets add column if not exists phone text;
+alter table ursp_targets add column if not exists crisp_phone text;
+alter table ursp_targets add column if not exists contact_checked_at timestamptz;
+-- WhatsApp, sent by hand from someone's phone: "Đã gửi WhatsApp" / "Không dùng WhatsApp", who and when
+alter table ursp_targets add column if not exists whatsapp_sent_at timestamptz;
+alter table ursp_targets add column if not exists whatsapp_sent_by text;
+alter table ursp_targets add column if not exists whatsapp_skipped_at timestamptz;
+alter table ursp_targets add column if not exists whatsapp_skipped_by text;
 create index if not exists ursp_targets_status on ursp_targets (status, created_at desc);
 create index if not exists ursp_targets_domain on ursp_targets (store_domain);
 create index if not exists ursp_targets_sent on ursp_targets (sent_at desc);

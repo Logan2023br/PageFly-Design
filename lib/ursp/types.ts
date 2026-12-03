@@ -159,9 +159,28 @@ export type UrspTarget = {
   crisp_checked_at: string | null;
   slow_checked_at: string | null;
   tracked_at: string | null;
+  /** the Shopify store's phone (AC2) and the one the customer gave Crisp */
+  phone: string | null;
+  crisp_phone: string | null;
+  contact_checked_at: string | null;
+  whatsapp_sent_at: string | null;
+  whatsapp_sent_by: string | null;
+  whatsapp_skipped_at: string | null;
+  whatsapp_skipped_by: string | null;
   created_at: string;
   updated_at: string;
 };
+
+/** The numbers to try on WhatsApp, the store's first, each once. */
+export function phonesOf(t: Pick<UrspTarget, "phone" | "crisp_phone">): { label: string; phone: string }[] {
+  const out: { label: string; phone: string }[] = [];
+  const digits = (p: string) => p.replace(/\D/g, "");
+  for (const [label, p] of [["Store (AC2)", t.phone], ["Crisp", t.crisp_phone]] as const) {
+    const v = p?.trim();
+    if (v && !out.some((o) => digits(o.phone) === digits(v))) out.push({ label, phone: v });
+  }
+  return out;
+}
 
 /** Who can be a case's PIC — picked in a popup on "Tiến hành xử lý" and on "Bỏ qua". */
 export const URSP_PICS = ["Logan", "Hew", "Bevis", "Alfie", "Max", "Aasim"] as const;

@@ -10,6 +10,7 @@ import {
   removeSegment,
   conversationMessages,
   type CrispMessage,
+  crispPhone,
   crispSender,
   customerMeta,
   resolveConversation,
@@ -353,6 +354,7 @@ export function resolutionSkipped(resolution: string | null, cfg: UrspSettings):
 
 type Facts = {
   email: string | null;
+  phone: string | null;
   store_name: string | null;
   country: string | null;
   shopify_plan: string | null;
@@ -365,6 +367,7 @@ type Facts = {
 function factsOf(st: (Ac2Store & Record<string, unknown>) | null, fallback: Partial<Facts> = {}): Facts {
   return {
     email: str(st?.email)?.toLowerCase() ?? fallback.email ?? null,
+    phone: str(st?.phone) ?? fallback.phone ?? null,
     store_name: str(st?.name) ?? fallback.store_name ?? null,
     country: str(st?.country) ?? fallback.country ?? null,
     shopify_plan: str(st?.shopifyPlan) ?? fallback.shopify_plan ?? null,
@@ -581,17 +584,19 @@ async function addTarget(n: NewTarget, cfg: UrspSettings, actor: string): Promis
       firstAc2 ? facts.pf_price : null,
       variant,
       firstAc2 ? (facts.pf_plan ?? (facts.pf_price === 0 ? "Free" : null)) : null,
+      facts.phone,
     ];
     const { rows } = await c.query<{ id: string }>(
       `insert into ursp_targets (segment, store_domain, recap_key, email, store_name, country, shopify_plan, pf_plan, pf_price, pages_published,
-                                 session_id, ticket_link, source, status, skip_code, skip_reason, message, approved_by, first_price, first_ac2_at, variant, first_plan)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19, case when $19::numeric is null then null else now() end, $20, $21)
+                                 session_id, ticket_link, source, status, skip_code, skip_reason, message, approved_by, first_price, first_ac2_at, variant, first_plan, phone)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19, case when $19::numeric is null then null else now() end, $20, $21, $22)
        on conflict (segment, store_domain) do update set
          recap_key = excluded.recap_key, email = excluded.email, store_name = excluded.store_name, country = excluded.country,
          shopify_plan = excluded.shopify_plan, pf_plan = excluded.pf_plan, pf_price = excluded.pf_price, pages_published = excluded.pages_published,
          session_id = excluded.session_id, ticket_link = excluded.ticket_link, source = excluded.source, status = excluded.status,
          skip_code = excluded.skip_code, skip_reason = excluded.skip_reason, message = excluded.message, approved_by = excluded.approved_by,
-         first_price = excluded.first_price, first_ac2_at = excluded.first_ac2_at, variant = excluded.variant, first_plan = excluded.first_plan, updated_at = now()
+         first_price = excluded.first_price, first_ac2_at = excluded.first_ac2_at, variant = excluded.variant, first_plan = excluded.first_plan,
+         phone = coalesce(excluded.phone, ursp_targets.phone), updated_at = now()
        where ursp_targets.status = 'skipped'
        returning id`,
       vals,
@@ -1510,6 +1515,7 @@ export async function trackOne(t: UrspTarget, cfg: UrspSettings, opts: { force?:
       const price = Number(st.pageflyPrice ?? 0) || 0;
       const plan = str(st.pageflyPlan) ?? "Free";
       Object.assign(patch, { pf_plan: plan, pf_price: price });
+      if (str(st.phone) && str(st.phone) !== t.phone) patch.phone = str(st.phone);
       if (t.first_price === null) Object.assign(patch, { first_price: price, first_plan: plan, first_ac2_at: new Date().toISOString() });
       /* an upgrade is a paid plan AC2 activated after the message — or, when
          AC2 gives no time, a store it saw on Free when the message went */
@@ -1757,9 +1763,40 @@ async function job(force: boolean): Promise<JobState | null> {
   } catch (err) {
     out.errors.push(`Theo dõi: ${errText(err)}`);
   }
+  try {
+    await fillContacts();
+  } catch (err) {
+    out.errors.push(`Số điện thoại: ${errText(err)}`);
+  }
   out.errors = [...new Set(out.errors)];
   await setState("job", out);
   return out;
+}
+
+/* ---------------------------------------------------------------- phones (WhatsApp) */
+
+/**
+ * One store's numbers, looked up now: the Shopify store's phone from AC2
+ * (when there is none yet) and the one the customer gave Crisp. Each kept
+ * when found, never wiped by a lookup that found nothing.
+ */
+async function lookUpContact(t: Pick<UrspTarget, "id" | "store_domain" | "phone" | "session_id" | "email">): Promise<void> {
+  const st = t.phone ? null : await ac2Store(t.store_domain).catch(() => null);
+  const crisp = await crispPhone(t.session_id, t.email).catch(() => null);
+  await (await db()).query(
+    `update ursp_targets set phone = coalesce($2, phone), crisp_phone = coalesce($3, crisp_phone), contact_checked_at = now(), updated_at = now() where id = $1`,
+    [t.id, str(st?.phone), crisp],
+  );
+}
+
+/** The stores messaged whose numbers were never looked up — a few each run, the latest first. */
+async function fillContacts(limit = 25): Promise<number> {
+  const { rows } = await (await db()).query<UrspTarget>(
+    `select * from ursp_targets where status = 'sent' and contact_checked_at is null order by sent_at desc nulls last limit $1`,
+    [limit],
+  );
+  for (const t of rows) await lookUpContact(t);
+  return rows.length;
 }
 
 const TICK_MS = 2 * 60_000;
@@ -1811,7 +1848,9 @@ export type TargetAction =
   | "approve_followup"
   | "skip_followup"
   | "edit_followup"
-  | "retry_followup";
+  | "retry_followup"
+  | "whatsapp"
+  | "contact";
 
 const FOLLOWUP_FROM: Record<string, string[]> = {
   approve_followup: ["pending"],
@@ -1831,7 +1870,7 @@ export async function targetAction(id: string, action: TargetAction, by: string,
   if (!t) throw new UpsellError("Không có row này.", 404);
   const msg = text?.trim();
   /* the text is a message, except for Bỏ qua (the reason) and a note */
-  if (action !== "dismiss" && action !== "cancel" && action !== "note" && msg !== undefined && (msg.length < 20 || msg.length > 5000)) throw new UpsellError("Tin nhắn phải từ 20 tới 5000 ký tự.", 422);
+  if (action !== "dismiss" && action !== "cancel" && action !== "note" && action !== "whatsapp" && msg !== undefined && (msg.length < 20 || msg.length > 5000)) throw new UpsellError("Tin nhắn phải từ 20 tới 5000 ký tự.", 422);
   const cfg = await getUrspSettings();
   const only = (...st: string[]) => {
     if (!st.includes(t.status)) throw new UpsellError(`Row đang ở trạng thái "${t.status}" — không làm được việc này.`, 409);
@@ -1954,6 +1993,14 @@ export async function targetAction(id: string, action: TargetAction, by: string,
     case "track":
       only("sent");
       return trackOne(t, cfg, { force: true, actor: by });
+    case "contact":
+      return lookUpContact(t);
+    case "whatsapp":
+      /* sent by hand from someone's phone: this only records who said so, and when */
+      if (msg === "sent") return set("whatsapp_sent_at = now(), whatsapp_sent_by = $2, whatsapp_skipped_at = null, whatsapp_skipped_by = null", [by], "whatsapp_sent");
+      if (msg === "skipped") return set("whatsapp_skipped_at = now(), whatsapp_skipped_by = $2, whatsapp_sent_at = null, whatsapp_sent_by = null", [by], "whatsapp_skipped");
+      if (msg === "none") return set("whatsapp_sent_at = null, whatsapp_sent_by = null, whatsapp_skipped_at = null, whatsapp_skipped_by = null", [], "whatsapp_unmarked");
+      throw new UpsellError("state: sent, skipped hoặc none.", 422);
     case "ask_review": {
       only("sent");
       if (!t.done_at) throw new UpsellError("Chỉ xin review khi case đã xử lý xong.", 409);

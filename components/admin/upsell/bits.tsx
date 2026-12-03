@@ -196,7 +196,7 @@ export function PhoneLine({ phone }: { phone: string | null | undefined }) {
 /** The first message as WhatsApp text, editable here and copied with one
     press — and, when the phone is written internationally, opened straight
     into a WhatsApp chat with the text filled in. */
-export function WhatsappMessage({ text: initial, phone }: { text: string; phone: string | null }) {
+export function WhatsappMessage({ text: initial, phone, title = "Tin nhắn WhatsApp", rows }: { text: string; phone: string | null; title?: string; rows?: number }) {
   const [text, setText] = useState(initial);
   const [copied, setCopied] = useState(false);
   const wa = whatsappUrl(phone);
@@ -221,7 +221,7 @@ export function WhatsappMessage({ text: initial, phone }: { text: string; phone:
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-[13.5px] font-semibold text-pf-text">
           <Icon name="MessageSquare" size={14} className="text-pf-success" />
-          Tin nhắn WhatsApp
+          {title}
         </h3>
         <div className="flex items-center gap-2">
           {wa && (
@@ -248,7 +248,8 @@ export function WhatsappMessage({ text: initial, phone }: { text: string; phone:
         value={text}
         onChange={(e) => setText(e.target.value)}
         aria-label="Nội dung tin WhatsApp"
-        className="min-h-[260px] w-full rounded-pf-md border border-pf-border bg-pf-bg-deep p-3 text-[13px] leading-relaxed text-pf-body outline-none focus:border-pf-primary-hi"
+        rows={rows}
+        className={`${rows ? "" : "min-h-[260px] "}w-full rounded-pf-md border border-pf-border bg-pf-bg-deep p-3 text-[13px] leading-relaxed text-pf-body outline-none focus:border-pf-primary-hi`}
       />
       <p className="text-[11.5px] text-pf-faint">Không có ký tự ** như trên Crisp; link ghi đầy đủ để WhatsApp tự bấm được. Sửa ở đây chỉ đổi bản để copy, không lưu.</p>
     </section>
@@ -262,19 +263,22 @@ export function WhatsappMessage({ text: initial, phone }: { text: string; phone:
     The message itself goes from someone's phone; this only records it. */
 export function WhatsappMark({
   leadId,
+  url,
   sentAt,
   sentBy,
   skippedAt,
   skippedBy,
 }: {
-  leadId: string;
+  /** a BPU lead; or `url`, any route that takes {action: "whatsapp", state} */
+  leadId?: string;
+  url?: string;
   sentAt: string | null;
   sentBy: string | null;
   skippedAt: string | null;
   skippedBy: string | null;
 }) {
   const [run, busy, error] = useAct();
-  const set = (state: "sent" | "skipped" | "none") => run(`/api/admin/upsell/leads/${leadId}`, { action: "whatsapp", state });
+  const set = (state: "sent" | "skipped" | "none") => run(url ?? `/api/admin/upsell/leads/${leadId}`, { action: "whatsapp", state });
   const who = (at: string | null, by: string | null) => `${fmtVN(at)}${by ? ` · ${by.replace(/^admin:/, "")}` : ""}`;
   const button =
     "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-pf-md border px-2.5 text-[12px] font-semibold transition-colors disabled:opacity-50";

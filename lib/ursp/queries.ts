@@ -15,6 +15,7 @@ export const URSP_TABS = [
   { id: "overview", label: "Tổng quan" },
   { id: "queue", label: "Chờ gửi" },
   { id: "sent", label: "Đã gửi" },
+  { id: "whatsapp", label: "WhatsApp" },
   { id: "agreed", label: "Khách đồng ý" },
   { id: "working", label: "Đang xử lý" },
   { id: "done", label: "Đã xử lý" },
@@ -33,6 +34,8 @@ export type UrspTab = (typeof URSP_TABS)[number]["id"];
 export const TAB_SQL: Record<Exclude<UrspTab, "overview" | "settings"> | "replied" | "other_reply", string> = {
   queue: "(t.status in ('pending', 'approved', 'sending', 'failed') or t.followup_status in ('pending', 'approved', 'sending', 'failed'))",
   sent: "t.status = 'sent'",
+  /* every store messaged, to message again on WhatsApp by hand — narrowed by WHATSAPP (default: Cần gửi) */
+  whatsapp: "t.status = 'sent'",
   /* the inbox: replies no one has taken up or let go yet */
   replied: "t.status = 'sent' and t.replied_at is not null and t.working_at is null and t.done_at is null and t.dismissed_at is null",
   /* the replies, split by what Haiku read: a yes (or a happy go-ahead) — the rest is something else */
@@ -68,6 +71,8 @@ export type UrspFilters = {
   variant?: string;
   /** what came of it — a key of OUTCOME */
   outcome?: string;
+  /** WhatsApp, sent by hand — a key of WHATSAPP */
+  wa?: string;
   /** the queue's parts: pending (Chờ duyệt), waiting (Chờ gửi), failed */
   status?: "pending" | "waiting" | "failed";
   page?: number;
@@ -105,6 +110,21 @@ export const OUTCOME = {
   uninstalled: { label: "Đã gỡ app", sql: "t.uninstalled_at is not null" },
 } as const;
 
+/** The WhatsApp tab's parts — fixed SQL per key; an unknown key filters nothing. */
+const HAS_PHONE = "(coalesce(t.phone, '') <> '' or coalesce(t.crisp_phone, '') <> '')";
+export const WHATSAPP = {
+  todo: {
+    label: "Cần gửi",
+    sql: `t.whatsapp_sent_at is null and t.whatsapp_skipped_at is null and ${HAS_PHONE} and t.replied_at is null and t.working_at is null and t.done_at is null and t.dismissed_at is null`,
+  },
+  sent: { label: "Đã gửi WhatsApp", sql: "t.whatsapp_sent_at is not null" },
+  skipped: { label: "Không dùng WhatsApp", sql: "t.whatsapp_skipped_at is not null" },
+  nophone: { label: "Chưa có số", sql: `not ${HAS_PHONE}` },
+  all: { label: "Tất cả đã gửi Crisp", sql: "true" },
+} as const;
+export type WhatsappPart = keyof typeof WHATSAPP;
+export const isWhatsappPart = (v: unknown): v is WhatsappPart => typeof v === "string" && Object.hasOwn(WHATSAPP, v);
+
 /* a row is in the queue for its first message, or (sent) for its reminder */
 const QUEUE_PART = {
   pending: "(t.status = 'pending' or t.followup_status = 'pending')",
@@ -121,9 +141,9 @@ function where(tab: keyof typeof TAB_SQL | null, f: UrspFilters): { sql: string;
     params.push(v);
     parts.push(clause(params.length));
   };
-  if (f.q?.trim()) add((n) => `(t.store_domain ilike $${n} or t.store_name ilike $${n} or t.email ilike $${n})`, `%${f.q.trim()}%`);
+  if (f.q?.trim()) add((n) => `(t.store_domain ilike $${n} or t.store_name ilike $${n} or t.email ilike $${n} or t.phone ilike $${n} or t.crisp_phone ilike $${n})`, `%${f.q.trim()}%`);
   if (f.seg === "recap" || f.seg === "active") add((n) => `t.segment = $${n}`, f.seg);
-  const day = tab === "sent" || tab === "replied" || tab === "agreed" || tab === "other_reply" || tab === "working" || tab === "done" || tab === "dismissed" ? "coalesce(t.sent_at, t.created_at)" : "t.created_at";
+  const day = tab === "sent" || tab === "whatsapp" || tab === "replied" || tab === "agreed" || tab === "other_reply" || tab === "working" || tab === "done" || tab === "dismissed" ? "coalesce(t.sent_at, t.created_at)" : "t.created_at";
   if (f.from) add((n) => `(${day} at time zone '${VN}')::date >= $${n}::date`, f.from);
   if (f.to) add((n) => `(${day} at time zone '${VN}')::date <= $${n}::date`, f.to);
   if (f.reason?.trim()) add((n) => `t.skip_code = $${n}`, f.reason.trim());
@@ -134,6 +154,7 @@ function where(tab: keyof typeof TAB_SQL | null, f: UrspFilters): { sql: string;
   if (f.variant === "A" || f.variant === "B") add((n) => `t.variant = $${n}`, f.variant);
   if (f.seen && Object.hasOwn(SEEN, f.seen)) parts.push(`(${SEEN[f.seen as keyof typeof SEEN].sql})`);
   if (f.status && Object.hasOwn(QUEUE_PART, f.status)) parts.push(QUEUE_PART[f.status]);
+  if (tab === "whatsapp" && isWhatsappPart(f.wa)) parts.push(`(${WHATSAPP[f.wa].sql})`);
   return { sql: parts.length ? `where ${parts.join(" and ")}` : "", params };
 }
 
@@ -293,13 +314,15 @@ export async function tabCounts(): Promise<Record<string, number>> {
     .join(", ");
   const { rows } = await p.query<Record<string, number>>(
     `select ${sel}, count(*) filter (where t.status = 'pending' or t.followup_status = 'pending')::int as pending,
+            count(*) filter (where t.status = 'failed' or t.followup_status = 'failed')::int as failed_any,
             count(*) filter (where ${TAB_SQL.sent} and t.variant = 'A')::int as sent_a,
             count(*) filter (where ${TAB_SQL.sent} and t.variant = 'B')::int as sent_b,
             count(*) filter (where ${TAB_SQL.replied} and t.variant = 'A')::int as replied_a,
             count(*) filter (where ${TAB_SQL.replied} and t.variant = 'B')::int as replied_b,
             count(*) filter (where ${TAB_SQL.agreed} and t.variant = 'A')::int as agreed_a,
             count(*) filter (where ${TAB_SQL.agreed} and t.variant = 'B')::int as agreed_b,
-            count(*) filter (where t.status = 'sent' and t.replied_at is not null and t.done_at is null and t.dismissed_at is null and t.working_at is null)::int as replied_open
+            count(*) filter (where t.status = 'sent' and t.replied_at is not null and t.done_at is null and t.dismissed_at is null and t.working_at is null)::int as replied_open,
+            ${(Object.keys(WHATSAPP) as WhatsappPart[]).map((k) => `count(*) filter (where ${TAB_SQL.whatsapp} and ${WHATSAPP[k].sql})::int as wa_${k}`).join(", ")}
        from ursp_targets t`,
   );
   return rows[0] ?? {};
