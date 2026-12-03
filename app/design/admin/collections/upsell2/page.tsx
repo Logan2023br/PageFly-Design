@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ReportsLink } from "@/components/admin/reports/ReportsLink";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { FunnelTiles, HowItWorks, RunStatus, type Tile } from "@/components/admin/section/Section";
 import { adminGate } from "@/components/admin/adminGate";
 import { FIELD } from "@/components/admin/fieldClass";
 import { RunNow } from "@/components/admin/ucp2/RunNow";
@@ -73,24 +74,32 @@ export default async function Ucp2Page(props: PageProps<"/design/admin/collectio
     <AdminShell
       current="ucp2"
       title="Upsell Collection Pages 2"
-      subtitle="Tin mời Collection Pages ghi ở sheet User Testing — khách đã đọc, click link, tải template, phản hồi, nâng cấp, review tới đâu."
+      subtitle="Tin mời Collection Pages ghi ở sheet User Testing: khách đã đọc, click link, tải template, phản hồi, nâng cấp, review tới đâu."
       actions={
         <div className="flex flex-wrap items-start gap-2">
-          <PauseSending url="/api/ucp2/pause" paused={!!pause} at={pause?.at} by={pause?.by} />
           <ReportsLink upsell="ucp2" />
+          <PauseSending url="/api/ucp2/pause" paused={!!pause} at={pause?.at} by={pause?.by} />
           <RunNow />
         </div>
       }
     >
       <div className="grid gap-4">
-        <p className="text-[12px] text-pf-muted">
-          Nhận row từ sheet: {imported ? `${vnTime(imported.at)} (+${imported.added} mới, ${imported.updated} sửa${imported.skipped ? `, ${imported.skipped} bỏ qua` : ""})` : "chưa có"} ·
-          Ghi lại sheet: {pulled ? `${vnTime(pulled.at)} (${pulled.rows} row)` : "chưa có"} · Theo dõi: {tracked ? `${vnTime(tracked.at)}, còn ${tracked.remaining} row chờ kiểm tra` : "chưa chạy"}
-          {tracked?.errors.length ? <span className="text-pf-warn"> · Lỗi: {tracked.errors.join("; ")}</span> : null} ·{" "}
-          <a href={SHEET} target="_blank" rel="noreferrer" className="text-pf-primary-hi hover:underline">
-            Mở sheet
-          </a>
-        </p>
+        <RunStatus
+          on={!pause}
+          text={pause ? `tạm dừng gửi từ ${vnTime(pause.at)}${pause.by ? ` (${pause.by.replace(/^admin:/, "")})` : ""}` : "nhận row từ sheet, theo dõi mỗi 2 phút"}
+          detailsWarn={!!tracked?.errors.length}
+          details={tracked?.errors.length ? <p className="text-pf-warn">Lỗi: {tracked.errors.join("; ")}</p> : undefined}
+        >
+          <p>
+            Nhận row từ sheet: {imported ? `${vnTime(imported.at)} (+${imported.added} mới, ${imported.updated} sửa${imported.skipped ? `, ${imported.skipped} bỏ qua` : ""})` : "chưa có"} ·
+            Ghi lại sheet: {pulled ? `${vnTime(pulled.at)} (${pulled.rows} row)` : "chưa có"} · Theo dõi: {tracked ? `${vnTime(tracked.at)}, còn ${tracked.remaining} row chờ kiểm tra` : "chưa chạy"} ·{" "}
+            <a href={SHEET} target="_blank" rel="noreferrer" className="text-pf-primary-hi hover:underline">
+              Mở sheet
+            </a>
+          </p>
+        </RunStatus>
+
+        <Tiles s={stats.all} href={(did) => qs({ did, page: undefined })} active={f.did} />
 
         <form method="get" className="flex flex-wrap items-end gap-2">
           <input name="q" defaultValue={f.q} placeholder="Domain, tên, email, code…" className={`${FIELD} w-[220px]!`} aria-label="Tìm" />
@@ -124,8 +133,6 @@ export default async function Ucp2Page(props: PageProps<"/design/admin/collectio
           </Link>
         </form>
 
-        <Tiles s={stats.all} href={(did) => qs({ did, page: undefined })} />
-
         <div className="grid gap-4 xl:grid-cols-2">
           <Breakdown title="Theo loại khách (Type User)" head="Loại" rows={stats.byType.map((r) => ({ key: r.type, f: r, href: qs({ type: r.type === "(trống)" ? undefined : r.type }) }))} />
           <Breakdown title="Theo tuần gửi (12 tuần gần nhất)" head="Tuần từ" rows={stats.byWeek.map((r) => ({ key: r.week, f: r }))} />
@@ -133,9 +140,7 @@ export default async function Ucp2Page(props: PageProps<"/design/admin/collectio
 
         <RowsTable list={list} pageHref={(p) => qs({ page: String(p) })} />
 
-        <details className="rounded-pf-card border border-pf-border bg-pf-card p-4 text-[12.5px] text-pf-body">
-          <summary className="cursor-pointer text-[13px] font-semibold text-pf-text">Kết nối sheet qua n8n và link theo dõi click</summary>
-          <div className="mt-3 grid gap-2">
+        <HowItWorks title="Cách hoạt động · kết nối sheet qua n8n và link theo dõi click">
             <p>
               <strong className="text-pf-text">1. Row mới → PageFly Design.</strong> Khi flow thêm row vào tab User Testing, gửi row đó (hoặc cả tab) tới{" "}
               <code>POST /api/ucp2/rows</code> kèm header <code>X-API-Key</code> (key của upsell API). Gửi lại row cũ không tạo trùng — khoá là session
@@ -154,21 +159,21 @@ export default async function Ucp2Page(props: PageProps<"/design/admin/collectio
               Theo dõi mỗi 2 phút, row gửi trong {TRACK_DAYS} ngày gần nhất: đọc / phản hồi từ Crisp mỗi 20 phút; review (app_review trên Crisp) và
               nâng cấp / gỡ app (AC2) mỗi 6 giờ. Tải template: form tải ở Collection pages với domain của store, sau lúc gửi.
             </p>
-          </div>
-        </details>
+        </HowItWorks>
       </div>
     </AdminShell>
   );
 }
 
-function Tiles({ s, href }: { s: Funnel; href: (did: string | undefined) => string }) {
-  const tiles: { key: string; label: string; n: number; note: string; did?: string }[] = [
-    { key: "sent", label: "Đã gửi", n: s.sent, note: `${s.delivered} đã tới (${pct(s.delivered, s.sent)})` },
+function Tiles({ s, href, active }: { s: Funnel; href: (did: string | undefined) => string; active?: string }) {
+  const tiles: Tile[] = [
+    { key: "sent", label: "Đã gửi", n: s.sent, note: `${s.delivered} đã tới (${pct(s.delivered, s.sent)})`, href: href(undefined), active: !active },
     ...FUNNEL.map((k) => ({
       key: k,
       label: LABEL[k],
       n: s[k],
-      did: k,
+      href: href(k),
+      active: active === k,
       note:
         k === "clicked"
           ? `${pct(s[k], s.sent)} · ${s.clicks} lượt click`
@@ -179,21 +184,7 @@ function Tiles({ s, href }: { s: Funnel; href: (did: string | undefined) => stri
               : `${pct(s[k], s.sent)} đã gửi`,
     })),
   ];
-  return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
-      {tiles.map((t) => (
-        <Link
-          key={t.key}
-          href={href(t.did)}
-          className="grid gap-0.5 rounded-pf-card border border-pf-border bg-pf-card px-3 py-2.5 transition-colors hover:border-pf-primary"
-        >
-          <span className="text-[11.5px] text-pf-faint">{t.label}</span>
-          <span className="text-[22px] font-semibold leading-tight text-pf-text">{t.n}</span>
-          <span className="text-[11px] text-pf-muted">{t.note}</span>
-        </Link>
-      ))}
-    </div>
-  );
+  return <FunnelTiles tiles={tiles} />;
 }
 
 function Breakdown({ title, head, rows }: { title: string; head: string; rows: { key: string; f: Funnel; href?: string }[] }) {

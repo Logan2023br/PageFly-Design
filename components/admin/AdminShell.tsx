@@ -3,9 +3,8 @@
 import { MotionConfig, motion } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
-import type { AdminSection } from "@/lib/adminSections";
-import type { IconName } from "@/lib/icons";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { ADMIN_GROUPS, ADMIN_SECTIONS, type AdminSection } from "@/lib/adminSections";
 import { Icon } from "../ui";
 import { useAdminAccess } from "./AdminAccess";
 import { AdminNotifier, NotificationBell } from "./AdminNotifier";
@@ -20,90 +19,21 @@ import { PageTranslator } from "./PageTranslator";
 
 export type { AdminSection };
 
-const NAV: { id: AdminSection; label: string; href: string; icon: IconName }[] = [
-  { id: "stats", label: "Thống kê", href: "/design/admin", icon: "ChartColumn" },
-  { id: "users", label: "Users", href: "/design/admin/users", icon: "Users" },
-  /* Under Users, as asked. "Thống kê" above it counts what the product has
-     produced — stores, pages, tokens; this counts what people DID on the way
-     to producing it, which is a different question and a different screen. */
-  {
-    id: "analytics",
-    label: "Analytics",
-    href: "/design/admin/analytics",
-    icon: "TrendingUp",
-  },
-  {
-    id: "training",
-    label: "Training Design",
-    href: "/design/admin/training",
-    icon: "Images",
-  },
-  {
-    id: "collections",
-    label: "Collection pages",
-    href: "/design/admin/collections",
-    icon: "LayoutGrid",
-  },
-  {
-    id: "ssu",
-    label: "Upsell Collection Pages",
-    href: "/design/admin/collections/upsell",
-    icon: "Megaphone",
-  },
-  {
-    id: "ucp2",
-    label: "Upsell Collection Pages 2",
-    href: "/design/admin/collections/upsell2",
-    icon: "ChartColumn",
-  },
-  {
-    id: "upsell",
-    label: "Upsell Build 2 pages",
-    href: "/design/admin/upsell",
-    icon: "Rocket",
-  },
-  {
-    id: "ursp",
-    label: "Upsell Responsive",
-    href: "/design/admin/responsive",
-    icon: "Smartphone",
-  },
-  {
-    id: "rso",
-    label: "Radar Sold Out",
-    href: "/design/admin/radar-sold-out",
-    icon: "PackageSearch",
-  },
-  {
-    id: "nff",
-    label: "Feedback New Feature",
-    href: "/design/admin/new-feature",
-    icon: "Sparkles",
-  },
-  {
-    id: "accounts",
-    label: "Tài khoản",
-    href: "/design/admin/accounts",
-    icon: "ShieldCheck",
-  },
-];
-
-/* What is waiting for review in Upsell Build 2 pages, on the menu item itself.
+/* What waits on each section, on its menu item — one rule for all (see
+   /api/admin/badges): amber for work waiting, red while anything failed.
    Read in the browser rather than by every admin page's server component, so
-   adding the badge did not add a query to five screens that have nothing to
-   do with it. A failure just shows no badge. */
-function useUpsellPending(allowed: boolean): { n: number; failed: number } {
-  const [n, setN] = useState({ n: 0, failed: 0 });
+   the badges add no query to screens that have nothing to do with them. A
+   failure just shows no badge. */
+function useBadges(on: boolean): Partial<Record<AdminSection, { n: number; failed: number }>> {
+  const [b, setB] = useState<Partial<Record<AdminSection, { n: number; failed: number }>>>({});
   useEffect(() => {
-    /* Without the section the counts answer 401; there is no badge to show. */
-    if (!allowed) return;
+    if (!on) return;
     let live = true;
     const load = () =>
-      fetch("/api/admin/upsell/counts")
+      fetch("/api/admin/badges")
         .then((r) => (r.ok ? r.json() : null))
-        .then((b: { pages?: number; messages?: number; failed?: number } | null) => {
-          /* Waiting for review plus failed sends; red while anything failed. */
-          if (live && b) setN({ n: (b.pages ?? 0) + (b.messages ?? 0) + (b.failed ?? 0), failed: b.failed ?? 0 });
+        .then((x: { badges?: Partial<Record<AdminSection, { n: number; failed: number }>> } | null) => {
+          if (live && x?.badges) setB(x.badges);
         })
         .catch(() => undefined);
     void load();
@@ -112,31 +42,8 @@ function useUpsellPending(allowed: boolean): { n: number; failed: number } {
       live = false;
       clearInterval(t);
     };
-  }, [allowed]);
-  return n;
-}
-
-/* The same for Upsell Collection Pages: drafts to approve, replies to read. */
-function useSsuPending(allowed: boolean): number {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (!allowed) return;
-    let live = true;
-    const load = () =>
-      fetch("/api/admin/collection-pages/store-set-upsell/counts")
-        .then((r) => (r.ok ? r.json() : null))
-        .then((b: { n?: number } | null) => {
-          if (live && b) setN(b.n ?? 0);
-        })
-        .catch(() => undefined);
-    void load();
-    const t = setInterval(load, 60_000);
-    return () => {
-      live = false;
-      clearInterval(t);
-    };
-  }, [allowed]);
-  return n;
+  }, [on]);
+  return b;
 }
 
 export function AdminShell({
@@ -154,9 +61,8 @@ export function AdminShell({
 }) {
   /* Only the sections this sign-in has; the server refuses the rest anyway. */
   const access = useAdminAccess();
-  const nav = NAV.filter((item) => access.sections.includes(item.id));
-  const upsellPending = useUpsellPending(access.sections.includes("upsell"));
-  const ssuPending = useSsuPending(access.sections.includes("ssu"));
+  const nav = ADMIN_SECTIONS.filter((item) => access.sections.includes(item.id));
+  const badges = useBadges(access.sections.length > 0);
   return (
     <MotionConfig reducedMotion="user">
       <div
@@ -193,42 +99,44 @@ export function AdminShell({
               aria-label="Admin sections"
               className="flex gap-1 overflow-x-auto border-b border-pf-border pb-3 lg:flex-col lg:border-b-0 lg:pb-0"
             >
-              {nav.map((item) => {
+              {nav.map((item, i) => {
                 const active = item.id === current;
+                const badge = badges[item.id];
+                /* a group's name above its first item — on the wide sidebar only; the phone's row has no room */
+                const head = item.group !== nav[i - 1]?.group ? ADMIN_GROUPS[item.group] : null;
                 return (
-                  <Link
-                    key={item.id}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    className={`relative flex shrink-0 items-center gap-2 rounded-pf-md px-3 py-2 text-[13px] font-semibold transition-colors ${
-                      active ? "text-pf-text" : "text-pf-muted hover:text-pf-text"
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="pfd-admin-nav"
-                        className="absolute inset-0 rounded-pf-md border border-pf-primary-hi/40 bg-pf-primary/14"
-                        transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                      />
+                  <Fragment key={item.id}>
+                    {head && (
+                      <span className={`hidden px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-pf-faint lg:block ${i > 0 ? "pt-4" : ""}`}>{head}</span>
                     )}
-                    <span className="relative z-10 flex items-center gap-2">
-                      <Icon name={item.icon} size={15} />
-                      {item.label}
-                      {item.id === "upsell" && upsellPending.n > 0 && (
-                        <span
-                          title={upsellPending.failed > 0 ? `${upsellPending.failed} tin gửi lỗi` : undefined}
-                          className={`rounded-pf-pill px-1.5 text-[11px] ${
-                            upsellPending.failed > 0 ? "bg-pf-danger text-white" : "bg-pf-warn/25 text-pf-warn"
-                          }`}
-                        >
-                          {upsellPending.n}
-                        </span>
+                    <Link
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={`relative flex shrink-0 items-center gap-2 rounded-pf-md px-3 py-2 text-[13px] font-semibold transition-colors ${
+                        active ? "text-pf-text" : "text-pf-muted hover:text-pf-text"
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="pfd-admin-nav"
+                          className="absolute inset-0 rounded-pf-md border border-pf-primary-hi/40 bg-pf-primary/14"
+                          transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                        />
                       )}
-                      {item.id === "ssu" && ssuPending > 0 && (
-                        <span className="rounded-pf-pill bg-pf-warn/25 px-1.5 text-[11px] text-pf-warn">{ssuPending}</span>
-                      )}
-                    </span>
-                  </Link>
+                      <span className="relative z-10 flex items-center gap-2">
+                        <Icon name={item.icon} size={15} />
+                        {item.label}
+                        {badge && badge.n > 0 && (
+                          <span
+                            title={badge.failed > 0 ? `${badge.failed} tin gửi lỗi` : undefined}
+                            className={`rounded-pf-pill px-1.5 text-[11px] ${badge.failed > 0 ? "bg-pf-danger text-white" : "bg-pf-warn/25 text-pf-warn"}`}
+                          >
+                            {badge.n}
+                          </span>
+                        )}
+                      </span>
+                    </Link>
+                  </Fragment>
                 );
               })}
 

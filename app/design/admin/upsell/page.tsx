@@ -1,4 +1,6 @@
 import { AdminShell } from "@/components/admin/AdminShell";
+import { RunStatus } from "@/components/admin/section/Section";
+import { Pill } from "@/components/admin/upsell/bits";
 import { ReportsLink } from "@/components/admin/reports/ReportsLink";
 import { adminGate } from "@/components/admin/adminGate";
 import { FilterBar, Pager, TABS, TabNav, type TabId } from "@/components/admin/upsell/Chrome";
@@ -219,13 +221,23 @@ export default async function UpsellAdminPage(props: PageProps<"/design/admin/up
       title="Upsell Build 2 pages"
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <PauseSending url="/api/admin/upsell/routines" paused={!!pause} at={pause?.at} by={pause?.by} note="tin đã duyệt chờ ở Chờ gửi" />
           <ReportsLink upsell="bpu" />
+          <PauseSending url="/api/admin/upsell/routines" paused={!!pause} at={pause?.at} by={pause?.by} note="tin đã duyệt chờ ở Chờ gửi" />
         </div>
       }
-      subtitle="BPU: page Claude dựng cho store mới cài — duyệt page, duyệt tin, theo dõi kết quả. Không tin nào tới khách khi chưa được duyệt."
+      subtitle="BPU: page Claude dựng cho store mới cài. Duyệt page, duyệt tin, theo dõi kết quả; không tin nào tới khách khi chưa được duyệt."
     >
       <div className="grid gap-4">
+        <RunStatus
+          on={!pause}
+          text={pause ? "tạm dừng gửi — tin đã duyệt chờ ở Chờ gửi" : `gửi trong khung ${window.start}h–${window.end}h giờ của khách`}
+          pills={
+            <>
+              <Pill tone={cfg.page_review_mode === "auto" ? "primary" : "muted"}>Page: {cfg.page_review_mode === "auto" ? "tự duyệt" : "duyệt thủ công"}</Pill>
+              {cfg.control_percent > 0 && <Pill tone="muted">{cfg.control_percent}% đối chứng</Pill>}
+            </>
+          }
+        />
         <TabNav tab={tab} counts={counts} />
         {tab !== "settings" && tab !== "criteria" && (
           <ActivityBar

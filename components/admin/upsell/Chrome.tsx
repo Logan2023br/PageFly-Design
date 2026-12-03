@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LEAD_ACTIVITY, type Filters } from "@/lib/upsell/adminQueries";
+import { SectionTabs } from "../section/Section";
 
 /* A copy of FIELD from collections/shared, not an import: that module is
    "use client", and a server component importing a plain string from it
@@ -36,39 +37,20 @@ const BROKEN = new Set(["failed"]);
 
 export function TabNav({ tab, counts }: { tab: TabId; counts: Record<string, number> }) {
   return (
-    <nav aria-label="Upsell" className="flex flex-wrap gap-1 rounded-xl border border-pf-border bg-pf-surface/60 p-1">
-      {TABS.map((t) => {
+    <SectionTabs
+      current={tab}
+      tabs={TABS.map((t) => {
         const n = counts[t.id];
-        const active = t.id === tab;
-        return (
-          <Link
-            key={t.id}
-            href={`/design/admin/upsell?tab=${t.id}`}
-            aria-current={active ? "page" : undefined}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
-              active ? "bg-pf-primary text-white" : "text-pf-muted hover:text-pf-text"
-            }`}
-          >
-            {t.label}
-            {n !== undefined && (n > 0 || URGENT.has(t.id)) && (
-              <span
-                className={`rounded-pf-pill px-1.5 text-[11px] ${
-                  BROKEN.has(t.id) && n > 0
-                    ? "bg-pf-danger text-white"
-                    : active
-                      ? "bg-white/20"
-                      : URGENT.has(t.id) && n > 0
-                        ? "bg-pf-warn/20 text-pf-warn"
-                        : "bg-pf-card-hi text-pf-faint"
-                }`}
-              >
-                {n}
-              </span>
-            )}
-          </Link>
-        );
+        return {
+          id: t.id,
+          label: t.label,
+          href: `/design/admin/upsell?tab=${t.id}`,
+          /* a count that is 0 is shown only where 0 is news: work waiting */
+          count: n !== undefined && (n > 0 || URGENT.has(t.id)) ? n : undefined,
+          tone: BROKEN.has(t.id) ? "broken" : URGENT.has(t.id) ? "urgent" : undefined,
+        };
       })}
-    </nav>
+    />
   );
 }
 

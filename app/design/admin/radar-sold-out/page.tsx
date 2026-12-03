@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { adminGate } from "@/components/admin/adminGate";
 import { CrispLink, Pill } from "@/components/admin/upsell/bits";
+import { EmptyState, FunnelTiles, Panel, RunStatus, SectionTabs, fmt, pct, type SectionTab, type Tile } from "@/components/admin/section/Section";
 import { CaseButtons, MessageBox, ModeSwitch, RemindButton, RunControls, SettingsForm } from "@/components/admin/rso/Controls";
 import { vnTime } from "@/lib/ucp2/core";
 import { refreshPendingMessages, type JobState, type RemindState } from "@/lib/rso/core";
@@ -19,9 +20,7 @@ export const metadata = { title: "Radar Sold Out — PageFly Design Admin" };
 export const dynamic = "force-dynamic";
 
 const HREF = "/design/admin/radar-sold-out";
-const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 1000) / 10}%` : "—");
 const short = (t: string | null) => (t ? vnTime(t).slice(5, 16) : "");
-const fmt = (n: number) => n.toLocaleString("vi-VN");
 
 export default async function RsoPage(props: PageProps<"/design/admin/radar-sold-out">) {
   const gate = await adminGate("rso");
@@ -49,29 +48,25 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
     getState<RemindState>("remind"),
   ]);
 
-  const steps: { key: FunnelFilter; label: string; n: number; of: number | null; note?: string }[] = [
-    { key: "found", label: "Tìm thấy", n: f.found - f.skipped, of: null },
-    { key: "sent", label: "Đã gửi", n: f.sent, of: f.found - f.skipped },
-    { key: "read", label: "Đã xem", n: f.read, of: f.sent },
-    { key: "replied", label: "Khách trả lời", n: f.replied, of: f.sent },
-    {
-      key: "reminded",
-      label: "Đã nhắc lại",
-      n: f.reminded,
-      of: f.stock_out,
-      note: `${f.remind_queued ? `${fmt(f.remind_queued)} chờ gửi · ` : ""}${fmt(f.remind_read)} đã xem · ${fmt(f.remind_replied)} trả lời`,
-    },
-    { key: "upgraded", label: "Đã nâng cấp", n: f.upgraded, of: f.sent, note: `${f.upgraded_organic} organic · ${f.upgraded_normal} thường${f.upgraded_mrr ? ` · +$${Math.round(f.upgraded_mrr)}` : ""}` },
-    { key: "restocked", label: "Đã nhập hàng", n: f.restocked, of: f.checked },
-    { key: "review_asked", label: "Đã xin review", n: f.review_asked, of: f.restocked },
-    {
-      key: "review_clicked",
-      label: "Đã click review",
-      n: f.review_clicked,
-      of: f.review_asked,
-      note: f.review_clicks > f.review_clicked ? `${fmt(f.review_clicks)} lượt click` : undefined,
-    },
-    { key: "reviewed", label: "Đã review", n: f.reviewed, of: f.review_asked },
+  const step = (key: FunnelFilter, label: string, n: number, of: number | null, note?: string): Tile => ({
+    key,
+    label,
+    n,
+    note: `${of === null ? `${fmt(f.skipped)} bị loại` : pct(n, of)}${note ? ` · ${note}` : ""}`,
+    href: filter === key ? HREF : `${HREF}?f=${key}#list`,
+    active: filter === key,
+  });
+  const tiles: Tile[] = [
+    step("found", "Tìm thấy", f.found - f.skipped, null),
+    step("sent", "Đã gửi", f.sent, f.found - f.skipped),
+    step("read", "Đã xem", f.read, f.sent),
+    step("replied", "Khách trả lời", f.replied, f.sent),
+    step("reminded", "Đã nhắc lại", f.reminded, f.stock_out, `${f.remind_queued ? `${fmt(f.remind_queued)} chờ gửi · ` : ""}${fmt(f.remind_read)} đã xem · ${fmt(f.remind_replied)} trả lời`),
+    step("upgraded", "Đã nâng cấp", f.upgraded, f.sent, `${f.upgraded_organic} organic · ${f.upgraded_normal} thường${f.upgraded_mrr ? ` · +$${Math.round(f.upgraded_mrr)}` : ""}`),
+    step("restocked", "Đã nhập hàng", f.restocked, f.checked),
+    step("review_asked", "Đã xin review", f.review_asked, f.restocked),
+    step("review_clicked", "Đã click review", f.review_clicked, f.review_asked, f.review_clicks > f.review_clicked ? `${fmt(f.review_clicks)} lượt click` : undefined),
+    step("reviewed", "Đã review", f.reviewed, f.review_asked),
   ];
 
   let body: React.ReactNode;
@@ -87,7 +82,7 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
             Bỏ lọc
           </Link>
         </div>
-        {rows.length === 0 && <p className="rounded-pf-card border border-dashed border-pf-border p-6 text-[13px] text-pf-muted">Không có store nào ở đây.</p>}
+        {rows.length === 0 && <EmptyState />}
         {rows.map((t) => (
           <Card key={t.id} t={t} todo={false} />
         ))}
@@ -103,12 +98,11 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
       ) : (
         <div className="grid gap-3">
           {tab === "todo" && (
-            <section className="grid gap-2 rounded-pf-card border border-pf-border bg-pf-card p-4">
-              <h3 className="text-[13px] font-semibold text-pf-text">Chế độ gửi</h3>
+            <Panel title="Chế độ gửi">
               <ModeSwitch mode={cfg.mode} />
-            </section>
+            </Panel>
           )}
-          {rows.length === 0 && <p className="rounded-pf-card border border-dashed border-pf-border p-6 text-[13px] text-pf-muted">Không có store nào ở đây.</p>}
+          {rows.length === 0 && <EmptyState />}
           {rows.map((t) => (
             <Card key={t.id} t={t} todo={tab === "todo"} />
           ))}
@@ -116,63 +110,62 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
       );
   }
 
+  const tabs: SectionTab[] = RSO_TABS.map((t) => ({
+    id: t.id,
+    label: t.label,
+    href: t.id === "todo" ? HREF : `${HREF}?tab=${t.id}`,
+    count: t.id === "settings" ? undefined : counts[t.id],
+    tone: t.id === "todo" ? "urgent" : undefined,
+  }));
+
   return (
     <AdminShell
       current="rso"
       title="Radar Sold Out"
-      subtitle="Radar AC2 báo page PageFly đang bán sản phẩm hết hàng → nhắc khách trên Crisp → khách nhập hàng → xin App Store review (đã review App Store ≥4★ thì xin Trustpilot). Haiku đọc phản hồi của khách."
+      subtitle="Radar AC2 báo page đang bán sản phẩm hết hàng → nhắc khách trên Crisp → khách nhập hàng → xin review (App Store, hoặc Trustpilot nếu đã review ≥4★). Haiku đọc phản hồi."
       actions={<RunControls on={run.on} />}
     >
       <div className="grid gap-4">
-        <section className="grid gap-2 rounded-pf-card border border-pf-border bg-pf-card p-4 text-[12.5px] text-pf-body">
-          <div className="flex flex-wrap items-center gap-2">
-            {run.on ? <Pill tone="ok">● Đang chạy</Pill> : <Pill tone="warn">❚❚ Đang tạm dừng</Pill>}
-            <span className="text-pf-muted">
-              {run.on ? `từ ${short(run.at)} (${run.by.replace(/^admin:/, "")})` : "không quét, không gửi, không theo dõi — bấm Bắt đầu để chạy"}
-            </span>
-            <span className="text-pf-faint">· chế độ: {cfg.mode === "auto" ? "Tự động gửi" : "Chờ duyệt"}</span>
-          </div>
+        <RunStatus
+          on={run.on}
+          text={run.on ? `từ ${short(run.at)} (${run.by.replace(/^admin:/, "")})` : "không quét, không gửi, không theo dõi — bấm Bắt đầu để chạy"}
+          pills={<Pill tone={cfg.mode === "auto" ? "primary" : "muted"}>{cfg.mode === "auto" ? "Tự động gửi" : "Chờ duyệt rồi gửi"}</Pill>}
+          detailsWarn={(job?.errors.length ?? 0) > 0}
+          details={
+            job && (
+              <>
+                {job.scan && (
+                  <p>
+                    Radar: {job.scan.rows} dòng hết hàng, lấy {job.scan.taken}, loại {job.scan.skipped}
+                    {job.scan.notSelling ? ` (${job.scan.notSelling} store đang ngừng bán)` : ""}
+                  </p>
+                )}
+                {job.scan?.tradeUnknown && <p>Radar không gửi kèm số đơn hàng, chưa lọc được store ngừng bán — dữ liệu Radar có: {job.scan.tradeUnknown}</p>}
+                {job.checked && (
+                  <p>
+                    Kiểm tra: nhập hàng {job.checked.restocked}, vẫn hết {job.checked.still}, review {job.checked.reviewed}
+                  </p>
+                )}
+                {job.errors.length > 0 && <p className="text-pf-danger">Lỗi: {job.errors.join(" | ")}</p>}
+              </>
+            )
+          }
+        >
           {job && (
-            <div className="text-pf-faint">
+            <p>
               Lần chạy gần nhất {short(job.at)}
-              {job.scan && ` · Radar ${job.scan.rows} dòng hết hàng, lấy ${job.scan.taken}, loại ${job.scan.skipped}`}
-              {job.scan?.notSelling ? ` (${job.scan.notSelling} store đang ngừng bán)` : ""}
-              {job.scan?.tradeUnknown && <span className="block text-[11.5px]">Radar không gửi kèm số đơn hàng, chưa lọc được store ngừng bán — dữ liệu Radar có: {job.scan.tradeUnknown}</span>}
-              {job.checked && ` · nhập hàng ${job.checked.restocked}, vẫn hết ${job.checked.still}, review ${job.checked.reviewed}`}
-              {job.upgraded ? ` · ${job.upgraded} store mới nâng cấp` : ""}
-              {job.errors.length > 0 && <span className="text-pf-danger"> · lỗi: {job.errors.slice(0, 2).join(" | ")}</span>}
-            </div>
+              {job.upgraded ? ` · ${job.upgraded} store mới nâng cấp` : ""} · {fmt(f.visits_saved)} lượt xem/tháng đã quay lại page mua được hàng · {fmt(f.stopped)} khách không muốn liên hệ thêm
+            </p>
           )}
-        </section>
+        </RunStatus>
 
-        <section className="grid grid-cols-2 gap-px overflow-hidden rounded-pf-card border border-pf-border bg-pf-border sm:grid-cols-5 xl:grid-cols-10">
-          {steps.map((s) => (
-            <Link
-              key={s.key}
-              href={filter === s.key ? HREF : `${HREF}?f=${s.key}#list`}
-              aria-current={filter === s.key ? "true" : undefined}
-              title={`Xem danh sách: ${s.label}`}
-              className={`grid gap-0.5 px-4 py-3 transition-colors ${filter === s.key ? "bg-pf-primary/15 ring-1 ring-inset ring-pf-primary" : "bg-pf-card hover:bg-pf-card-hi"}`}
-            >
-              <span className="text-[12px] text-pf-muted">{s.label}</span>
-              <span className="text-[26px] font-bold leading-tight text-pf-text tabular-nums">{fmt(s.n)}</span>
-              <span className="text-[11.5px] text-pf-faint">
-                {s.of === null ? `${fmt(f.skipped)} bị loại` : pct(s.n, s.of)}
-                {"note" in s && s.note ? ` · ${s.note}` : ""}
-              </span>
-            </Link>
-          ))}
-        </section>
-        <section className="grid gap-2 rounded-pf-card border border-pf-border bg-pf-card p-4 text-[12.5px]">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="grid gap-0.5">
-              <h3 className="text-[13px] font-semibold text-pf-text">Nhắc lại store vẫn hết hàng</h3>
-              <p className="text-pf-muted">
-                Mở trực tiếp page của từng store đã gửi (gửi trước đó ít nhất 1 ngày): sản phẩm vẫn hết hàng → gửi tin nhắc ưu tiên nhập hàng vào hội thoại Crisp, note và resolve; đã có hàng → chuyển Đã nhập hàng; không đọc được → để yên. Mỗi store chỉ nhắc 1 lần.
-              </p>
-            </div>
-            {run.on && <RemindButton running={!!remind?.running} eligible={f.remind_eligible} />}
-          </div>
+        <FunnelTiles tiles={tiles} />
+
+        <Panel
+          title="Nhắc lại store vẫn hết hàng"
+          note="Mở trực tiếp page của từng store đã gửi (gửi trước đó ít nhất 1 ngày): sản phẩm vẫn hết hàng → gửi tin nhắc ưu tiên nhập hàng vào hội thoại Crisp, note và resolve; đã có hàng → chuyển Đã nhập hàng; không đọc được → để yên. Mỗi store chỉ nhắc 1 lần."
+          actions={run.on ? <RemindButton running={!!remind?.running} eligible={f.remind_eligible} /> : undefined}
+        >
           {remind && (
             <div className="text-pf-faint">
               {remind.running ? "Đang kiểm tra" : "Lần kiểm tra"} {short(remind.at)} ({remind.by.replace(/^admin:/, "")}) · {remind.done}/{remind.total} store · vẫn hết hàng{" "}
@@ -198,17 +191,16 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
               </span>
             </div>
           )}
-        </section>
+        </Panel>
         {ups.length > 0 && (
-          <section className="grid gap-2 rounded-pf-card border border-pf-success/30 bg-pf-success/5 p-4 text-[12.5px]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-[13px] font-semibold text-pf-text">
-                Store đã nâng cấp gần đây · {f.upgraded} store ({f.upgraded_organic} organic · {f.upgraded_normal} thường)
-              </h3>
+          <Panel
+            title={`Store đã nâng cấp gần đây · ${f.upgraded} store (${f.upgraded_organic} organic · ${f.upgraded_normal} thường)`}
+            actions={
               <Link href={`${HREF}?tab=upgraded`} className="font-semibold text-pf-primary-hi hover:underline">
                 Xem tất cả →
               </Link>
-            </div>
+            }
+          >
             <ul className="grid gap-1">
               {ups.map((t) => (
                 <li key={t.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -222,35 +214,15 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
                 </li>
               ))}
             </ul>
-          </section>
+          </Panel>
         )}
-        <p className="-mt-2 text-[12px] text-pf-faint">
-          {fmt(f.visits_saved)} lượt xem/tháng đã quay lại page mua được hàng · {fmt(f.stopped)} khách không muốn liên hệ thêm
-        </p>
 
-        <nav id="list" className="flex scroll-mt-4 flex-wrap items-end gap-1 border-b border-pf-border">
-          {RSO_TABS.map((t) => {
-            const on = !filter && tab === t.id;
-            const n = t.id === "settings" ? undefined : counts[t.id];
-            return (
-              <Link
-                key={t.id}
-                href={t.id === "todo" ? HREF : `${HREF}?tab=${t.id}`}
-                className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] font-semibold ${on ? "border-pf-primary text-pf-text" : "border-transparent text-pf-muted hover:text-pf-text"}`}
-              >
-                {t.label}
-                {n !== undefined && <span className="rounded-pf-pill bg-pf-card-hi px-1.5 text-[11px] text-pf-muted">{n}</span>}
-              </Link>
-            );
-          })}
-          {tab !== "settings" && (
-            <form className="mb-1 ml-auto" action={HREF}>
-              <input type="hidden" name="tab" value={tab} />
-              {filter && <input type="hidden" name="f" value={filter} />}
-              <input name="q" defaultValue={q} placeholder="Tìm store" className="h-8 rounded-pf-md border border-pf-border bg-pf-bg-deep px-3 text-[12.5px] text-pf-text" />
-            </form>
-          )}
-        </nav>
+        <SectionTabs
+          id="list"
+          tabs={tabs}
+          current={filter ? null : tab}
+          search={tab === "settings" ? undefined : { action: HREF, q, hidden: { tab, f: filter } }}
+        />
         {body}
       </div>
     </AdminShell>

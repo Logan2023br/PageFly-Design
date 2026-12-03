@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { adminGate } from "@/components/admin/adminGate";
 import { CrispLink, Pill } from "@/components/admin/upsell/bits";
+import { EmptyState, FunnelTiles, RunStatus, SectionTabs, pct, type Tile } from "@/components/admin/section/Section";
 import { ImportSheet, MessageBox, RowButton, RunControls, SettingsForm } from "@/components/admin/nff/Controls";
 import { importSheetEmail } from "@/lib/nff/importSheet";
 import { vnTime } from "@/lib/ucp2/core";
@@ -19,7 +19,6 @@ export const metadata = { title: "Feedback New Feature — PageFly Design Admin"
 export const dynamic = "force-dynamic";
 
 const HREF = "/design/admin/new-feature";
-const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 1000) / 10}%` : "—");
 const short = (t: string | null) => (t ? vnTime(t).slice(5, 16) : "");
 
 export default async function NffPage(props: PageProps<"/design/admin/new-feature">) {
@@ -40,15 +39,15 @@ export default async function NffPage(props: PageProps<"/design/admin/new-featur
   await collect().catch(() => 0);
   const [cfg, f, counts, job] = await Promise.all([getNffSettings(), funnel(), tabCounts(), getState<JobState>("last_job")]);
 
-  const steps = [
-    { label: "Chờ duyệt / chờ gửi", n: f.queued, note: "" },
-    { label: "Đã gửi", n: f.sent, note: "" },
-    { label: "Đã xem", n: f.read, note: pct(f.read, f.sent) },
-    { label: "Khách phản hồi", n: f.replied, note: pct(f.replied, f.sent) },
-    { label: "Funnel Builder", n: f.funnel + f.several, note: "quan tâm" },
-    { label: "Bundles", n: f.bundles + f.several, note: "quan tâm" },
-    { label: "Post-purchase", n: f.post_purchase + f.several, note: "quan tâm" },
-    { label: "Không cần", n: f.none, note: "" },
+  const tiles: Tile[] = [
+    { key: "queued", label: "Chờ duyệt / chờ gửi", n: f.queued, href: HREF },
+    { key: "sent", label: "Đã gửi", n: f.sent, href: `${HREF}?tab=sent` },
+    { key: "read", label: "Đã xem", n: f.read, note: pct(f.read, f.sent) },
+    { key: "replied", label: "Khách phản hồi", n: f.replied, note: pct(f.replied, f.sent), href: `${HREF}?tab=replied` },
+    { key: "funnel", label: "Funnel Builder", n: f.funnel + f.several, note: "quan tâm" },
+    { key: "bundles", label: "Bundles", n: f.bundles + f.several, note: "quan tâm" },
+    { key: "post", label: "Post-purchase", n: f.post_purchase + f.several, note: "quan tâm" },
+    { key: "none", label: "Không cần", n: f.none },
   ];
 
   let body: React.ReactNode;
@@ -59,7 +58,7 @@ export default async function NffPage(props: PageProps<"/design/admin/new-featur
     body = (
       <div className="grid gap-3">
         {tab === "pending" && <ImportSheet email={importSheetEmail()} />}
-        {rows.length === 0 && <p className="rounded-pf-card border border-dashed border-pf-border p-6 text-[13px] text-pf-muted">Không có store nào ở đây.</p>}
+        {rows.length === 0 && <EmptyState />}
         {rows.map((t) => (
           <Card key={t.id} t={t} />
         ))}
@@ -71,51 +70,37 @@ export default async function NffPage(props: PageProps<"/design/admin/new-featur
     <AdminShell
       current="nff"
       title="Feedback New Feature"
-      subtitle="Giới thiệu tính năng mới của PageFly (Funnel Builder, Bundles, Post-purchase offer) cho các store đã xử lý xong ở Upsell Responsive (Đã xử lý / Kết thúc), hỏi khách cần tính năng nào. Tin chờ duyệt mới gửi; mỗi giờ kiểm tra đã xem / phản hồi."
+      subtitle="Giới thiệu tính năng mới (Funnel Builder, Bundles, Post-purchase offer) cho store đã xử lý xong ở Upsell Responsive và hỏi khách cần tính năng nào. Tin phải được duyệt mới gửi."
       actions={<RunControls pending={f.pending} failed={f.failed} />}
     >
       <div className="grid gap-4">
-        {job && (
-          <p className="text-[12px] text-pf-faint">
-            Lần chạy gần nhất {short(job.at)}
-            {job.added ? ` · thêm ${job.added} store` : ""}
-            {job.send ? ` · gửi ${job.send.sent}${job.send.waited ? `, đợi ${job.send.waited} (khách đang chat)` : ""}${job.send.failed ? `, lỗi ${job.send.failed}` : ""}` : ""}
-            {job.tracked ? ` · kiểm tra ${job.tracked} hội thoại` : ""}
-            {job.errors.length > 0 && <span className="text-pf-danger"> · lỗi: {job.errors.slice(0, 2).join(" | ")}</span>}
-          </p>
-        )}
-        <section className="grid grid-cols-2 gap-px overflow-hidden rounded-pf-card border border-pf-border bg-pf-border sm:grid-cols-4">
-          {steps.map((s) => (
-            <div key={s.label} className="grid gap-0.5 bg-pf-card px-4 py-3">
-              <span className="text-[12px] text-pf-muted">{s.label}</span>
-              <span className="text-[24px] font-bold leading-tight text-pf-text tabular-nums">{s.n}</span>
-              <span className="text-[11.5px] text-pf-faint">{s.note || " "}</span>
-            </div>
-          ))}
-        </section>
-
-        <nav className="flex flex-wrap items-end gap-1 border-b border-pf-border">
-          {NFF_TABS.map((t) => {
-            const on = tab === t.id;
-            const n = t.id === "settings" ? undefined : counts[t.id];
-            return (
-              <Link
-                key={t.id}
-                href={t.id === "pending" ? HREF : `${HREF}?tab=${t.id}`}
-                className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] font-semibold ${on ? "border-pf-primary text-pf-text" : "border-transparent text-pf-muted hover:text-pf-text"}`}
-              >
-                {t.label}
-                {n !== undefined && <span className="rounded-pf-pill bg-pf-card-hi px-1.5 text-[11px] text-pf-muted">{n}</span>}
-              </Link>
-            );
-          })}
-          {tab !== "settings" && (
-            <form className="mb-1 ml-auto" action={HREF}>
-              <input type="hidden" name="tab" value={tab} />
-              <input name="q" defaultValue={q} placeholder="Tìm store" className="h-8 rounded-pf-md border border-pf-border bg-pf-bg-deep px-3 text-[12.5px] text-pf-text" />
-            </form>
+        <RunStatus
+          on={null}
+          text="Chạy mỗi giờ: thêm store đã xử lý xong ở Upsell Responsive, gửi tin đã duyệt, kiểm tra đã xem / phản hồi."
+          detailsWarn={(job?.errors.length ?? 0) > 0}
+          details={job && job.errors.length > 0 ? <p className="text-pf-danger">Lỗi: {job.errors.join(" | ")}</p> : undefined}
+        >
+          {job && (
+            <p>
+              Lần chạy gần nhất {short(job.at)}
+              {job.added ? ` · thêm ${job.added} store` : ""}
+              {job.send ? ` · gửi ${job.send.sent}${job.send.waited ? `, đợi ${job.send.waited} (khách đang chat)` : ""}${job.send.failed ? `, lỗi ${job.send.failed}` : ""}` : ""}
+              {job.tracked ? ` · kiểm tra ${job.tracked} hội thoại` : ""}
+            </p>
           )}
-        </nav>
+        </RunStatus>
+        <FunnelTiles tiles={tiles} />
+        <SectionTabs
+          tabs={NFF_TABS.map((t) => ({
+            id: t.id,
+            label: t.label,
+            href: t.id === "pending" ? HREF : `${HREF}?tab=${t.id}`,
+            count: t.id === "settings" ? undefined : counts[t.id],
+            tone: t.id === "pending" ? "urgent" : undefined,
+          }))}
+          current={tab}
+          search={tab === "settings" ? undefined : { action: HREF, q, hidden: { tab } }}
+        />
         {body}
       </div>
     </AdminShell>

@@ -11,22 +11,38 @@
    every section, and is not an account that can be edited or deleted here.
 
    No server-only import: the sidebar and the accounts screen read it too.
+   The sidebar is built from this list — label, link, icon and group live
+   here only.
    ========================================================================== */
 
+import type { IconName } from "./icons";
+
+export const ADMIN_GROUPS = {
+  product: "Sản phẩm",
+  care: "Upsell & chăm sóc khách",
+  system: "Hệ thống",
+} as const;
+export type AdminGroup = keyof typeof ADMIN_GROUPS;
+
+/* Upsell & chăm sóc khách, in the order a store meets them: after it chose a
+   store set (Upsell Collection Pages, and the sheet-driven 2), when it is new
+   (Build 2 pages), when it talked to support or is active (Responsive), once
+   Responsive handled it (Feedback New Feature), and whenever a page sells
+   out (Radar Sold Out). */
 export const ADMIN_SECTIONS = [
-  { id: "stats", label: "Thống kê", href: "/design/admin" },
-  { id: "users", label: "Users", href: "/design/admin/users" },
-  { id: "analytics", label: "Analytics", href: "/design/admin/analytics" },
-  { id: "training", label: "Training Design", href: "/design/admin/training" },
-  { id: "collections", label: "Collection pages", href: "/design/admin/collections" },
-  { id: "ssu", label: "Upsell Collection Pages", href: "/design/admin/collections/upsell" },
-  { id: "ucp2", label: "Upsell Collection Pages 2", href: "/design/admin/collections/upsell2" },
-  { id: "upsell", label: "Upsell Build 2 pages", href: "/design/admin/upsell" },
-  { id: "ursp", label: "Upsell Responsive", href: "/design/admin/responsive" },
-  { id: "rso", label: "Radar Sold Out", href: "/design/admin/radar-sold-out" },
-  { id: "nff", label: "Feedback New Feature", href: "/design/admin/new-feature" },
-  { id: "accounts", label: "Tài khoản", href: "/design/admin/accounts" },
-] as const;
+  { id: "stats", label: "Thống kê", href: "/design/admin", icon: "ChartColumn", group: "product" },
+  { id: "users", label: "Users", href: "/design/admin/users", icon: "Users", group: "product" },
+  { id: "analytics", label: "Analytics", href: "/design/admin/analytics", icon: "TrendingUp", group: "product" },
+  { id: "training", label: "Training Design", href: "/design/admin/training", icon: "Images", group: "product" },
+  { id: "collections", label: "Collection pages", href: "/design/admin/collections", icon: "LayoutGrid", group: "product" },
+  { id: "ssu", label: "Upsell Collection Pages", href: "/design/admin/collections/upsell", icon: "Megaphone", group: "care" },
+  { id: "ucp2", label: "Upsell Collection Pages 2", href: "/design/admin/collections/upsell2", icon: "Layers", group: "care" },
+  { id: "upsell", label: "Upsell Build 2 pages", href: "/design/admin/upsell", icon: "Rocket", group: "care" },
+  { id: "ursp", label: "Upsell Responsive", href: "/design/admin/responsive", icon: "Smartphone", group: "care" },
+  { id: "nff", label: "Feedback New Feature", href: "/design/admin/new-feature", icon: "Sparkles", group: "care" },
+  { id: "rso", label: "Radar Sold Out", href: "/design/admin/radar-sold-out", icon: "PackageSearch", group: "care" },
+  { id: "accounts", label: "Tài khoản", href: "/design/admin/accounts", icon: "ShieldCheck", group: "system" },
+] as const satisfies readonly { id: string; label: string; href: string; icon: IconName; group: AdminGroup }[];
 
 export type AdminSection = (typeof ADMIN_SECTIONS)[number]["id"];
 

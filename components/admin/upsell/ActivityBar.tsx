@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { Icon } from "../../ui";
 import { useFolded } from "../collections/shared";
+import { FunnelTiles } from "../section/Section";
 
 /* ==========================================================================
    Thống kê nhanh — above the filters on every list tab: of the leads whose
@@ -29,18 +29,8 @@ export function ActivityBar({ sent, items }: { sent: number; items: ActivityItem
         <Icon name={open ? "ChevronUp" : "ChevronDown"} size={16} className="ml-auto text-pf-muted" />
       </button>
       {open && (
-        <div className="grid grid-cols-2 gap-2 border-t border-pf-border p-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9">
-          {items.map((i) => (
-            <Link
-              key={i.key}
-              href={`/design/admin/upsell?tab=tracking&act=${i.key}`}
-              className="grid gap-0.5 rounded-pf-md border border-pf-border bg-pf-bg-deep px-3 py-2 transition-colors hover:border-pf-primary"
-            >
-              <span className="text-[11.5px] text-pf-faint">{i.label}</span>
-              <span className="text-[20px] font-semibold leading-tight text-pf-text">{i.n}</span>
-              <span className="text-[11px] text-pf-muted">{pct(i.n)} lead đã gửi</span>
-            </Link>
-          ))}
+        <div className="border-t border-pf-border p-3">
+          <FunnelTiles tiles={items.map((i) => ({ key: i.key, label: i.label, n: i.n, note: `${pct(i.n)} lead đã gửi`, href: `/design/admin/upsell?tab=tracking&act=${i.key}` }))} />
         </div>
       )}
     </section>
