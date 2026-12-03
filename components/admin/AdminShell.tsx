@@ -97,7 +97,7 @@ export function AdminShell({
                 phone's width and this table is already wide. */}
             <nav
               aria-label="Admin sections"
-              className="flex gap-1 overflow-x-auto border-b border-pf-border pb-3 lg:flex-col lg:border-b-0 lg:pb-0"
+              className="flex gap-1 overflow-x-auto border-b border-pf-border pb-3 lg:flex-col lg:border-b-0 lg:pb-2"
             >
               {nav.map((item, i) => {
                 const active = item.id === current;
@@ -112,7 +112,7 @@ export function AdminShell({
                     <Link
                       href={item.href}
                       aria-current={active ? "page" : undefined}
-                      className={`relative flex shrink-0 items-center gap-2 rounded-pf-md px-3 py-2 text-[13px] font-semibold transition-colors ${
+                      className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap rounded-pf-md px-3 py-2 text-[13px] font-semibold transition-colors lg:w-max lg:min-w-full ${
                         active ? "text-pf-text" : "text-pf-muted hover:text-pf-text"
                       }`}
                     >
@@ -123,7 +123,7 @@ export function AdminShell({
                           transition={{ type: "spring", stiffness: 380, damping: 32 }}
                         />
                       )}
-                      <span className="relative z-10 flex items-center gap-2">
+                      <span className="relative z-10 flex items-center gap-2 whitespace-nowrap">
                         <Icon name={item.icon} size={15} />
                         {item.label}
                         {badge && badge.n > 0 && (
