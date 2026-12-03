@@ -14,7 +14,12 @@ import { Icon, Panel } from "../../ui";
    ========================================================================== */
 
 function csv(rows: CollectionLeadRecord[]): string {
-  const cell = (v: string | null) => `"${(v ?? "").replace(/"/g, '""')}"`;
+  /* a value starting with = + - @ would run as a formula in Excel/Sheets: the
+     form is public, so it is written as text (a leading ') */
+  const cell = (v: string | null) => {
+    const t = v ?? "";
+    return `"${(/^[=+\-@\t\r]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+  };
   const head = ["received", "set", "page", "store", "email", "country"];
   return [
     head.join(","),
