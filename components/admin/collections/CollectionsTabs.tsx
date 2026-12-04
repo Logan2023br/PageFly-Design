@@ -26,19 +26,23 @@ function readHidden(): string {
     return "";
   }
 }
-function writeHidden(list: Tab[]) {
+function writeHidden(list: Hideable[]) {
   try {
     localStorage.setItem(HIDDEN_KEY, list.join(","));
   } catch {}
   hiddenListeners.forEach((f) => f());
 }
-function useHiddenTabs(): Tab[] {
+/* the tabs, and the two buttons beside them (Referral, Analytics) */
+type Hideable = Tab | "referral" | "analytics";
+const HIDEABLE: string[] = [...COLLECTION_TABS, "referral", "analytics"];
+
+function useHiddenTabs(): Hideable[] {
   const raw = useSyncExternalStore(
     (f) => (hiddenListeners.add(f), () => hiddenListeners.delete(f)),
     readHidden,
     () => "",
   );
-  return raw.split(",").filter((t): t is Tab => (COLLECTION_TABS as string[]).includes(t) && t !== "sets");
+  return raw.split(",").filter((t): t is Hideable => HIDEABLE.includes(t) && t !== "sets");
 }
 
 export function CollectionsTabs({
@@ -70,7 +74,7 @@ export function CollectionsTabs({
     return () => document.removeEventListener("mousedown", away);
   }, [config]);
   /* a hidden tab that is open (from a link) still shows; hiding the open one goes back to Sets */
-  const shown = (id: Tab) => id === "sets" || !hidden.includes(id);
+  const shown = (id: Hideable) => id === "sets" || !hidden.includes(id);
   const current: Tab = shown(tab) ? tab : "sets";
   const [orders, setOrders] = useState(initialOrders);
   const pending = orders.filter((o) => o.status === "pending").length;
@@ -140,9 +144,22 @@ export function CollectionsTabs({
                   {t.id === "sets" && <span className="ml-auto text-[11px]">luôn hiện</span>}
                 </label>
               ))}
+              <p className="mt-1 border-t border-pf-border px-2 pb-1 pt-2 text-[12px] text-pf-muted">Nút bên cạnh</p>
+              {BUTTON_LIST.map((t) => (
+                <label key={t.id} className="flex cursor-pointer items-center gap-2.5 rounded-pf-sm px-2 py-1.5 text-[13px] text-pf-text hover:bg-pf-card-hi">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-[var(--color-pf-primary)]"
+                    checked={shown(t.id)}
+                    onChange={(e) => writeHidden(e.target.checked ? hidden.filter((h) => h !== t.id) : [...hidden, t.id])}
+                  />
+                  {t.label}
+                </label>
+              ))}
             </div>
           )}
         </div>
+        {shown("referral") && (
         <Link
           href="/design/admin/collections/referrals"
           className="inline-flex h-9 items-center gap-2 rounded-pf-md border border-pf-border px-3.5 text-[13px] font-semibold text-pf-body transition-colors hover:border-pf-border-hi hover:text-pf-text"
@@ -153,6 +170,8 @@ export function CollectionsTabs({
             <span className="rounded-pf-pill bg-pf-warn/25 px-1.5 text-[11px] text-pf-warn">{referralsToCheck}</span>
           )}
         </Link>
+        )}
+        {shown("analytics") && (
         <Link
           href="/design/admin/collections/analytics"
           className="inline-flex h-9 items-center gap-2 rounded-pf-md border border-pf-border px-3.5 text-[13px] font-semibold text-pf-body transition-colors hover:border-pf-border-hi hover:text-pf-text"
@@ -160,6 +179,7 @@ export function CollectionsTabs({
           <Icon name="TrendingUp" size={15} className="text-pf-primary-hi" />
           Analytics
         </Link>
+        )}
         </div>
       </div>
       {current === "sets" ? (
@@ -189,4 +209,9 @@ const TAB_LIST: { id: Tab; label: string }[] = [
   { id: "review", label: "Claude Review" },
   { id: "orders", label: "Orders" },
   { id: "leads", label: "Leads" },
+];
+
+const BUTTON_LIST: { id: "referral" | "analytics"; label: string }[] = [
+  { id: "referral", label: "Referral" },
+  { id: "analytics", label: "Analytics" },
 ];
