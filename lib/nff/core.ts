@@ -1,7 +1,7 @@
 import "server-only";
 
 import { STOP_REASON, stoppedSet } from "@/lib/stoplist";
-import { logSaleRow } from "@/lib/saleSheet";
+import { flushSaleSheet, logSaleRow } from "@/lib/saleSheet";
 import {
   conversationMessages,
   crispSender,
@@ -263,6 +263,10 @@ export function startNffTimer(): void {
   const tick = () => void runJob().catch((err) => console.error("[nff] run failed", err));
   setTimeout(tick, 100_000).unref?.();
   setInterval(tick, TICK_MS).unref?.();
+  /* the Sale Team sheet's rows still waiting (sheet not shared yet, Sheets down) go without waiting for the next send */
+  const flush = () => void flushSaleSheet();
+  setTimeout(flush, 120_000).unref?.();
+  setInterval(flush, 10 * 60_000).unref?.();
 }
 
 /* ---------------------------------------------------------------- admin */
