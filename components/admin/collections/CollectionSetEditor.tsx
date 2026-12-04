@@ -251,7 +251,7 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
   const removeSet = async () => {
     if (!window.confirm(`Delete “${set.name}” and all ${set.pages.length} pages? This cannot be undone.`)) return;
     const res = await api(`/api/admin/collection-pages/${set.id}`, { method: "DELETE" });
-    if (res.ok) router.push("/design/admin/collections");
+    if (res.ok) router.push("/design/admin/collections?tab=sets");
     else setError(res.error);
   };
 
@@ -261,7 +261,7 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-pf-border pb-4">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <Link
-            href="/design/admin/collections"
+            href="/design/admin/collections?tab=sets"
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-pf-muted transition-colors hover:text-pf-text"
           >
             <Icon name="ArrowLeft" size={14} />

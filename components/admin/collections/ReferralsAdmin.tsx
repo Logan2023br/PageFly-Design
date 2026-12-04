@@ -82,7 +82,7 @@ export function ReferralsAdmin({ initial }: { initial: Data }) {
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href="/design/admin/collections"
+          href="/design/admin/collections?tab=sets"
           className="inline-flex items-center gap-1.5 text-[13px] font-medium text-pf-muted transition-colors hover:text-pf-text"
         >
           <Icon name="ArrowLeft" size={14} />
