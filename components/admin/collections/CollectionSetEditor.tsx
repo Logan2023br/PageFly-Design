@@ -1,5 +1,6 @@
 "use client";
 
+import { htmlTitle, pageflyInnerName, placeFile } from "@/lib/collectionMatch";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -9,7 +10,6 @@ import {
   collectionFileUrl,
   formatBytes,
   formatPrice,
-  readFileName,
   slugify,
 } from "@/lib/collectionPages";
 import type { CollectionFileKind, CollectionPageMeta, CollectionSetRecord } from "@/lib/db/types";
@@ -35,7 +35,7 @@ import { AccessBadge, FIELD, FIELD_LABEL, Segmented, VisibilityBadge, api } from
    would otherwise race to create the same page, and the second would lose.
    ========================================================================== */
 
-type Upload = { key: string; name: string; state: "waiting" | "sending" | "done" | "failed"; error?: string };
+type Upload = { key: string; name: string; to?: string; state: "waiting" | "sending" | "done" | "failed"; error?: string };
 
 /** The kind a file name says it is, by extension alone — what a drop onto one
     page's box needs, since there the name no longer has to match the page. */
@@ -59,6 +59,7 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
   const [busyPage, setBusyPage] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const uploadSeq = useRef(0);
   /** which page and file a "Replace" press is for */
   const replacing = useRef<{ slug: string; kind: CollectionFileKind } | null>(null);
 
@@ -110,37 +111,63 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
   /* ---- files ---- */
 
   const send = async (files: File[], forced?: { slug: string; kind: CollectionFileKind }) => {
-    const queue: (Upload & { file: File; slug: string; kind: CollectionFileKind })[] = [];
+    type Item = Upload & { file: File; slug: string; kind: CollectionFileKind; order: number | null; fresh: boolean };
+    const queue: Item[] = [];
     const rejected: Upload[] = [];
-    files.forEach((file, i) => {
-      const key = `${Date.now()}-${i}-${file.name}`;
-      const read = forced ?? readFileName(file.name);
-      if (!read) {
+    const pages = set.pages.map((p) => ({ slug: p.slug, label: p.label }));
+    for (const [i, file] of files.entries()) {
+      const key = `${++uploadSeq.current}-${i}-${file.name}`;
+      const kind = kindOf(file.name);
+      if (!kind) {
         rejected.push({ key, name: file.name, state: "failed", error: "Only .html and .pagefly files." });
-      } else if (forced && kindOf(file.name) !== forced.kind) {
+      } else if (forced && kind !== forced.kind) {
         rejected.push({ key, name: file.name, state: "failed", error: `Expected a .${forced.kind} file.` });
       } else if (file.size > MAX_FILE_BYTES) {
         rejected.push({ key, name: file.name, state: "failed", error: "Over 4 MB." });
+      } else if (forced) {
+        queue.push({ key, name: file.name, state: "waiting", file, slug: forced.slug, kind, order: null, fresh: false });
       } else {
-        queue.push({ key, name: file.name, state: "waiting", file, ...read });
+        /* which page it is: its name, the page name inside a .pagefly, an .html's <title> */
+        const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+        const placed = placeFile(
+          {
+            file: file.name,
+            inner: kind === "pagefly" ? pageflyInnerName(head) : null,
+            title: kind === "html" ? htmlTitle(new TextDecoder().decode(head)) : null,
+          },
+          pages,
+          [set.name, set.slug, draft.name],
+        );
+        const label = set.pages.find((p) => p.slug === placed.slug)?.label;
+        queue.push({
+          key,
+          name: file.name,
+          to: label ? `→ ${label}` : `→ new page /${placed.slug}`,
+          state: "waiting",
+          file,
+          slug: placed.slug,
+          kind,
+          order: placed.order,
+          fresh: !placed.existing,
+        });
       }
-    });
-    /* HTML first within a page: it is what makes the page show, so a slow
-       upload leaves a previewable page rather than a file with nothing to see. */
+    }
+    /* Pages keep the order they were dropped in, a numbered name (01 Home)
+       first by its number — and within one page the preview goes first: it is
+       what makes the page show, so a slow upload leaves a previewable page. */
     const firstSeen = new Map<string, number>();
-    queue.forEach((q, i) => firstSeen.has(q.slug) || firstSeen.set(q.slug, i));
-    /* Pages keep the order they were dropped in — that is the order the
-       operator meant — and within one page the preview goes first. */
+    queue.forEach((q, i) => firstSeen.has(q.slug) || firstSeen.set(q.slug, (q.order ?? 1000) * 1000 + i));
     queue.sort(
       (a, b) =>
         firstSeen.get(a.slug)! - firstSeen.get(b.slug)! ||
         (a.kind === b.kind ? 0 : a.kind === "html" ? -1 : 1),
     );
-    setUploads((u) => [...rejected, ...queue.map(({ key, name, state }) => ({ key, name, state })), ...u].slice(0, 40));
+    setUploads((u) => [...rejected, ...queue.map(({ key, name, to, state }) => ({ key, name, to, state })), ...u].slice(0, 40));
 
     const mark = (key: string, patch: Partial<Upload>) =>
       setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
+    let latest: CollectionSetRecord | null = null;
     for (const item of queue) {
       mark(item.key, { state: "sending" });
       const res = await api<{ set: CollectionSetRecord }>(
@@ -148,11 +175,23 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
         { method: "POST", body: item.file, headers: { "Content-Type": "application/octet-stream" } },
       );
       if (res.ok) {
+        latest = res.set;
         setSet(res.set);
         mark(item.key, { state: "done" });
       } else {
         mark(item.key, { state: "failed", error: res.error });
       }
+    }
+
+    /* a new page named with a number goes to that place: "08 FAQ" is the 8th */
+    const numbered = new Map<string, number>();
+    for (const q of queue) if (q.fresh && q.order !== null && !numbered.has(q.slug)) numbered.set(q.slug, q.order);
+    const got = latest as CollectionSetRecord | null;
+    if (got && numbered.size) {
+      const fresh = got.pages.filter((p) => numbered.has(p.slug)).sort((a, b) => numbered.get(a.slug)! - numbered.get(b.slug)!);
+      const ids = got.pages.filter((p) => !numbered.has(p.slug)).map((p) => p.id);
+      for (const p of fresh) ids.splice(Math.min(Math.max(numbered.get(p.slug)! - 1, 0), ids.length), 0, p.id);
+      if (ids.join() !== got.pages.map((p) => p.id).join()) void pageCall("order", { method: "PUT", body: JSON.stringify({ ids }) });
     }
   };
 
@@ -298,9 +337,10 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
               Drop .html and .pagefly files here
             </span>
             <span className="text-[12px] text-pf-faint">
-              Here, files are paired by name — <code>home.html</code> + <code>home.pagefly</code> is
-              one page. Names that differ? Drop each file into its box on the page instead. Up to 4 MB
-              each.
+              Each file finds its page by itself — from its name (<code>home.html</code>,{" "}
+              <code>02 Product.pagefly</code>, <code>Set - About.html</code>), the page name inside a .pagefly,
+              or an .html&apos;s title. One that matches no page becomes a new page, put at the number in its
+              name. Wrong page? Drop the file into that page&apos;s box instead. Up to 4 MB each.
             </span>
           </button>
 
@@ -355,6 +395,7 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
                     }
                   />
                   <span className="truncate text-pf-body">{u.name}</span>
+                  {u.to && <span className="shrink-0 font-semibold text-pf-text">{u.to}</span>}
                   <span className={`ml-auto shrink-0 ${u.state === "failed" ? "text-pf-danger" : "text-pf-faint"}`}>
                     {u.state === "failed" ? u.error : u.state === "done" ? "Added" : u.state === "sending" ? "Uploading…" : "Waiting"}
                   </span>
