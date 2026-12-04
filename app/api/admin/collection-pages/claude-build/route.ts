@@ -195,7 +195,8 @@ export async function POST(request: Request) {
         access: "free",
         priceCents: null,
         buyUrl: null,
-        position: Math.max(0, ...sets.map((s) => s.position)) + 1,
+        /* a new set goes FIRST in the list (and on the public page, once shown) */
+        position: Math.min(1, ...sets.map((s) => s.position)) - 1,
       });
       await attachSet(b.id, { id, slug, name: b.name });
       return Response.json({ ok: true, set: { id, slug } }, nocache);
