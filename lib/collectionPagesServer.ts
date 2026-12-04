@@ -313,6 +313,15 @@ const REEXPORTED: {
     dir: "collection-sets",
     kinds: ["pagefly"],
   },
+  /* Grantha, an uploaded set with previews only: its seven .pagefly, split
+     from one "all pages" export (2026-12-04). */
+  ...["home", "product-page", "collection-page", "about-us", "contact", "blog-article", "sale"].map((page) => ({
+    set: "grantha",
+    page,
+    since: "2026-12-04T07:45:00Z",
+    dir: "collection-sets",
+    kinds: ["pagefly"] as CollectionFileKind[],
+  })),
 ];
 
 let refreshing: Promise<void> | null = null;
