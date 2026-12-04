@@ -87,7 +87,7 @@ export function CollectionsTabs({
       onClick={() => {
         setTab(id);
         /* In the URL, so a reload or a shared link lands on the same tab. */
-        window.history.replaceState(null, "", id === "sets" ? "?" : `?tab=${id}`);
+        window.history.replaceState(null, "", id === "build" ? "?" : `?tab=${id}`);
       }}
       className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2.5 text-[14px] font-semibold transition-colors ${
         current === id ? "border-pf-primary-hi text-pf-text" : "border-transparent text-pf-muted hover:text-pf-text"

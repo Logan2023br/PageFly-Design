@@ -48,7 +48,7 @@ export default async function AdminCollectionsPage(props: PageProps<"/design/adm
         ordersError={read.error}
         leads={leads}
         referralsToCheck={referrals.filter((r) => r.status === "pending").length}
-        tab={(TABS as string[]).includes(String(tab)) ? (tab as Tab) : "sets"}
+        tab={(TABS as string[]).includes(String(tab)) ? (tab as Tab) : "build"}
       />
       </div>
     </AdminShell>
