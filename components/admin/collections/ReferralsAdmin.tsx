@@ -114,7 +114,7 @@ export function ReferralsAdmin({ initial }: { initial: Data }) {
               <Icon name={icon} size={14} />
               {label}
             </p>
-            <p className={`mt-2 font-display text-[28px] font-bold leading-none tabular-nums ${alert ? "text-pf-warn" : "text-pf-text"}`}>
+            <p className={`mt-2 font-mono text-[28px] font-medium leading-none tracking-[-0.03em] tabular-nums ${alert ? "text-pf-warn" : "text-pf-text"}`}>
               {value}
             </p>
             <p className="mt-1.5 text-[11.5px] text-pf-faint">{note}</p>

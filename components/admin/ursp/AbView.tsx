@@ -103,7 +103,7 @@ export function AbView({
           ].map((t) => (
             <div key={t.label} className="grid gap-0.5 rounded-pf-md border border-pf-border bg-pf-bg-deep px-3 py-2">
               <span className="text-[11.5px] text-pf-faint">{t.label}</span>
-              <span className="text-[22px] font-semibold leading-tight text-pf-text">{t.n}</span>
+              <span className="font-mono text-[22px] font-medium leading-tight tracking-[-0.03em] tabular-nums text-pf-text">{t.n}</span>
               <span className="text-[11px] text-pf-muted">{t.note}</span>
             </div>
           ))}

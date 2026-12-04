@@ -15,7 +15,7 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
   return (
     <div className="rounded-pf-card border border-pf-border bg-pf-card p-4">
       <div className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-pf-faint">{label}</div>
-      <div className="mt-1 font-display text-[26px] font-bold tracking-[-0.02em] text-pf-text">{value}</div>
+      <div className="mt-1 font-mono text-[26px] font-medium tracking-[-0.03em] tabular-nums text-pf-text">{value}</div>
       {sub && <div className="mt-0.5 text-[12px] text-pf-muted">{sub}</div>}
     </div>
   );

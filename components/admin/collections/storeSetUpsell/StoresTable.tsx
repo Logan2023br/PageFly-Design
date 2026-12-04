@@ -15,7 +15,7 @@ function Tile({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <div className="rounded-pf-card border border-pf-border bg-pf-card p-3">
       <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-pf-faint">{label}</p>
-      <p className="mt-1 text-[22px] font-semibold text-pf-text">{value}</p>
+      <p className="mt-1 font-mono text-[22px] font-medium tracking-[-0.03em] tabular-nums text-pf-text">{value}</p>
       {hint && <p className="text-[11.5px] text-pf-muted">{hint}</p>}
     </div>
   );

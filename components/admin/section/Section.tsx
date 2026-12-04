@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Pill } from "../upsell/bits";
 
 /* ==========================================================================
    One format for every workflow screen (Upsell Collection Pages 2, Upsell
@@ -46,14 +45,21 @@ export function RunStatus({
   detailsWarn?: boolean;
 }) {
   return (
-    <section className="grid gap-2 rounded-pf-card border border-pf-border bg-pf-card p-4 text-[12.5px] text-pf-body">
-      <div className="flex flex-wrap items-center gap-2">
-        {on === true && <Pill tone="ok">● Đang chạy</Pill>}
-        {on === false && <Pill tone="warn">❚❚ Đang tạm dừng</Pill>}
+    <section className="grid gap-2 rounded-pf-card border border-pf-border bg-pf-card px-5 py-3.5 text-[12.5px] text-pf-body">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        {on !== null && (
+          <span className={`inline-flex items-center gap-2 text-[13px] font-semibold ${on ? "text-pf-success" : "text-pf-warn"}`}>
+            <span className="relative grid size-2 place-items-center" aria-hidden>
+              {on && <span className="absolute size-2 animate-ping rounded-full bg-pf-success/60 motion-reduce:hidden" />}
+              <span className={`size-2 rounded-full ${on ? "bg-pf-success" : "bg-pf-warn"}`} />
+            </span>
+            {on ? "Đang chạy" : "Đang tạm dừng"}
+          </span>
+        )}
         {text && <span className="text-pf-muted">{text}</span>}
         {pills}
       </div>
-      {children && <div className="grid gap-1 text-pf-faint">{children}</div>}
+      {children && <div className="grid gap-1 text-[12px] text-pf-faint">{children}</div>}
       {details && (
         <details className="text-pf-muted">
           <summary className="cursor-pointer select-none text-[12.5px] font-semibold hover:text-pf-text">
@@ -71,46 +77,38 @@ export function RunStatus({
 
 export type Tile = { key: string; label: string; n: number | string; note?: ReactNode; href?: string; active?: boolean; tone?: "bad" | "warn" };
 
-/** Grid columns by how many tiles there are — written out, so Tailwind sees each class. */
-const COLS: Record<number, string> = {
-  4: "grid-cols-2 sm:grid-cols-4",
-  5: "grid-cols-2 sm:grid-cols-5",
-  6: "grid-cols-2 sm:grid-cols-3 xl:grid-cols-6",
-  7: "grid-cols-2 sm:grid-cols-4 xl:grid-cols-7",
-  8: "grid-cols-2 sm:grid-cols-4",
-  9: "grid-cols-2 sm:grid-cols-3 xl:grid-cols-9",
-  10: "grid-cols-2 sm:grid-cols-5 xl:grid-cols-10",
-};
-
-/** The numbers that matter, joined in one block; a tile with `href` opens its list. */
+/** The numbers that matter, in one strip: each a big figure over its name; one with `href` opens its list (the open one underlined). */
 export function FunnelTiles({ tiles, title }: { tiles: Tile[]; title?: ReactNode }) {
-  const cols = COLS[tiles.length] ?? "grid-cols-2 sm:grid-cols-4 xl:grid-cols-6";
   return (
     <section className="grid gap-2">
-      {title && <h3 className="text-[13px] font-semibold text-pf-text">{title}</h3>}
-      <div className={`grid ${cols} gap-px overflow-hidden rounded-pf-card border border-pf-border bg-pf-border`}>
+      {title && <h3 className="font-display text-[14px] font-semibold text-pf-text">{title}</h3>}
+      <div className="flex flex-wrap items-start gap-x-9 gap-y-4 rounded-pf-card border border-pf-border bg-pf-card px-5 py-4">
         {tiles.map((t) => {
           const inner = (
             <>
-              <span className="text-[12px] text-pf-muted">{t.label}</span>
-              <span className={`font-mono text-[24px] font-semibold leading-tight tracking-[-0.02em] tabular-nums ${t.tone === "bad" ? "text-pf-danger" : t.tone === "warn" ? "text-pf-warn" : "text-pf-text"}`}>
+              <span
+                className={`font-mono text-[26px] font-medium leading-none tracking-[-0.03em] tabular-nums ${
+                  t.tone === "bad" ? "text-pf-danger" : t.tone === "warn" ? "text-pf-warn" : "text-pf-text"
+                }`}
+              >
                 {typeof t.n === "number" ? fmt(t.n) : t.n}
               </span>
-              <span className="text-[11.5px] text-pf-faint">{t.note ?? " "}</span>
+              <span className="text-[12px] text-pf-muted">{t.label}</span>
+              {t.note && <span className="text-[11.5px] text-pf-faint">{t.note}</span>}
             </>
           );
-          const cls = "grid content-start gap-0.5 px-4 py-3";
+          const cls = "grid min-w-[84px] content-start gap-1 border-b-2 pb-1.5";
           return t.href ? (
             <Link
               key={t.key}
               href={t.href}
               aria-current={t.active ? "true" : undefined}
-              className={`${cls} transition-colors ${t.active ? "bg-pf-primary/15 ring-1 ring-inset ring-pf-primary" : "bg-pf-card hover:bg-pf-card-hi"}`}
+              className={`${cls} transition-colors ${t.active ? "border-pf-primary-hi" : "border-transparent hover:border-pf-border-hi"}`}
             >
               {inner}
             </Link>
           ) : (
-            <div key={t.key} className={`${cls} bg-pf-card`}>
+            <div key={t.key} className={`${cls} border-transparent`}>
               {inner}
             </div>
           );
@@ -163,8 +161,8 @@ export function SectionTabs({
             key={t.id}
             href={t.href}
             aria-current={on ? "page" : undefined}
-            className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] font-semibold transition-colors ${
-              on ? "border-pf-primary text-pf-text" : "border-transparent text-pf-muted hover:text-pf-text"
+            className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13.5px] font-semibold transition-colors ${
+              on ? "border-pf-primary-hi text-pf-text" : "border-transparent text-pf-muted hover:text-pf-text"
             }`}
           >
             {t.label}
@@ -181,7 +179,7 @@ export function SectionTabs({
             defaultValue={search.q}
             placeholder={search.placeholder ?? "Tìm store"}
             aria-label="Tìm"
-            className="h-8 w-[220px] rounded-pf-md border border-pf-border bg-pf-bg-deep px-3 text-[12.5px] text-pf-text"
+            className="h-8 w-[220px] rounded-pf-md border border-pf-border bg-pf-bg-deep px-3 text-[12.5px] text-pf-text outline-none transition-colors focus:border-pf-primary-hi"
           />
         </form>
       )}
@@ -198,7 +196,7 @@ export function Panel({ title, note, actions, children, className = "" }: { titl
       {(title || actions) && (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="grid gap-0.5">
-            {title && <h3 className="text-[13px] font-semibold text-pf-text">{title}</h3>}
+            {title && <h3 className="font-display text-[14px] font-semibold text-pf-text">{title}</h3>}
             {note && <p className="text-[12px] text-pf-muted">{note}</p>}
           </div>
           {actions}
@@ -219,7 +217,7 @@ export function Pager({ list, href, unit = "store" }: { list: { total: number; p
   return (
     <div className="flex items-center justify-between text-[12.5px] text-pf-muted">
       <span>
-        {fmt(list.total)} {unit}
+        <span className="font-mono tabular-nums text-pf-body">{fmt(list.total)}</span> {unit}
       </span>
       {list.pages > 1 && (
         <div className="flex items-center gap-2">
@@ -229,7 +227,7 @@ export function Pager({ list, href, unit = "store" }: { list: { total: number; p
             </Link>
           )}
           <span>
-            Trang {list.page}/{list.pages}
+            Trang <span className="font-mono tabular-nums">{list.page}/{list.pages}</span>
           </span>
           {list.page < list.pages && (
             <Link className="rounded-pf-md border border-pf-border px-3 py-1 hover:text-pf-text" href={href(list.page + 1)}>
@@ -246,7 +244,7 @@ export function Pager({ list, href, unit = "store" }: { list: { total: number; p
 export function HowItWorks({ title = "Cách hoạt động", children }: { title?: ReactNode; children: ReactNode }) {
   return (
     <details className="rounded-pf-card border border-pf-border bg-pf-card p-4 text-[12.5px] text-pf-body">
-      <summary className="cursor-pointer text-[13px] font-semibold text-pf-text">{title}</summary>
+      <summary className="cursor-pointer font-display text-[14px] font-semibold text-pf-text">{title}</summary>
       <div className="mt-3 grid gap-2">{children}</div>
     </details>
   );

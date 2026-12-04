@@ -83,7 +83,7 @@ export function SegmentPanel({ seg, s, href }: { seg: Segment; s: SegmentStats; 
           const inner = (
             <>
               <span className="text-[11.5px] text-pf-faint">{t.label}</span>
-              <span className="text-[22px] font-semibold leading-tight text-pf-text">{t.n}</span>
+              <span className="font-mono text-[22px] font-medium leading-tight tracking-[-0.03em] tabular-nums text-pf-text">{t.n}</span>
               <span className="text-[11px] text-pf-muted">{t.note}</span>
             </>
           );

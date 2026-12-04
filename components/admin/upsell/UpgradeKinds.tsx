@@ -32,7 +32,7 @@ export function UpgradeKinds({ counts, current, f }: { counts: Record<UpgradeKin
             }`}
           >
             <span className="text-[12px] font-semibold text-pf-text">{UPGRADE_KIND_LABEL[k].label}</span>
-            <span className="text-[24px] font-semibold leading-tight text-pf-text">
+            <span className="font-mono text-[24px] font-medium leading-tight tracking-[-0.03em] tabular-nums text-pf-text">
               {counts[k].n}
               <span className="ml-2 text-[12px] font-normal text-pf-muted">{total ? `${Math.round((counts[k].n / total) * 100)}%` : "—"}</span>
             </span>
