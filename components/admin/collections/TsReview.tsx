@@ -2,7 +2,6 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
-import { collectionFileUrl } from "@/lib/collectionPages";
 import {
   COLLECTION_REVIEWERS,
   type CollectionReviewer,
@@ -46,8 +45,6 @@ export function TsReview({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const review = set.review;
-  const hasFiles = set.pages.some((p) => p.pageflySize !== null);
-  const hasHtml = set.pages.some((p) => p.htmlSize !== null);
 
   const send = async (
     body: { reviewer: CollectionReviewer } | { done: true } | { reset: true },
@@ -71,40 +68,9 @@ export function TsReview({
     <div className="flex flex-wrap items-center justify-end gap-1.5">
       {review ? (
         <>
-          <a
-            href={
-              hasFiles ? collectionFileUrl(set.slug, "all", "pagefly", set.updatedAt) : undefined
-            }
-            download={`${set.slug}.pagefly`}
-            aria-disabled={!hasFiles}
-            title={
-              hasFiles ? "Every .pagefly file of this set, as one import" : "No .pagefly files yet"
-            }
-            className={`inline-flex h-8 items-center gap-1.5 rounded-pf-md border border-pf-border px-3 text-[12.5px] font-semibold transition-colors ${
-              hasFiles
-                ? "text-pf-body hover:border-pf-border-hi hover:bg-pf-card"
-                : "pointer-events-none text-pf-faint"
-            }`}
-          >
-            <Icon name="Download" size={14} />
-            Download .pagefly
-          </a>
-          <a
-            href={hasHtml ? `/api/admin/collection-pages/${set.id}/html` : undefined}
-            download={`${set.slug}-html.zip`}
-            aria-disabled={!hasHtml}
-            title={hasHtml ? "Every page's .html of this set, in one zip" : "No .html files yet"}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-pf-md border border-pf-border px-3 text-[12.5px] font-semibold transition-colors ${
-              hasHtml
-                ? "text-pf-body hover:border-pf-border-hi hover:bg-pf-card"
-                : "pointer-events-none text-pf-faint"
-            }`}
-          >
-            <Icon name="Download" size={14} />
-            Download .html
-          </a>
           <span
-            className={`inline-flex h-8 items-center gap-1.5 rounded-pf-md border px-3 text-[12.5px] font-semibold ${
+            title={`${review.reviewer} ${review.doneAt ? "Done" : "Reviewing"} · ${reviewTime(review.doneAt ?? review.startedAt)}`}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-pf-md border px-2.5 text-[12px] font-semibold ${
               review.doneAt
                 ? "border-pf-success/30 bg-pf-success/10 text-pf-success"
                 : "border-pf-warn/30 bg-pf-warn/10 text-pf-warn"
@@ -112,8 +78,8 @@ export function TsReview({
           >
             <Icon name={review.doneAt ? "CircleCheck" : "Clock"} size={14} />
             {review.reviewer} {review.doneAt ? "Done" : "Reviewing"}
-            <span className="font-normal opacity-80">
-              · {reviewTime(review.doneAt ?? review.startedAt)}
+            <span className="font-[family-name:var(--font-tech-mono)] font-normal tabular-nums opacity-80">
+              {reviewTime(review.doneAt ?? review.startedAt).slice(0, 5)} {reviewTime(review.doneAt ?? review.startedAt).slice(11, 16)}
             </span>
           </span>
           {!review.doneAt && (
@@ -130,7 +96,8 @@ export function TsReview({
             variant="quiet"
             size="sm"
             icon="RotateCcw"
-            title="Clear this review, so the set can be taken again"
+            aria-label="Reset review"
+            title="Reset: xoá review này để bộ được nhận lại"
             onClick={() => {
               if (
                 window.confirm(
@@ -141,7 +108,6 @@ export function TsReview({
             }}
             disabled={busy}
           >
-            Reset
           </Button>
         </>
       ) : (

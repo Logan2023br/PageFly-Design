@@ -155,3 +155,7 @@ export function FoldTitle({ icon, title, folded, onFlip }: { icon: IconName; tit
     </button>
   );
 }
+
+/** Numbers, slugs, dates on the Collection pages screens: Geist Mono (set by
+    TECH_FONT on the screen's wrapper), figures of one width. */
+export const MONO = "font-[family-name:var(--font-tech-mono)] tabular-nums";

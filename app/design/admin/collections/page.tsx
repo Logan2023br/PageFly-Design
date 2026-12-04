@@ -1,6 +1,7 @@
 import { AdminShell } from "@/components/admin/AdminShell";
 import { adminGate } from "@/components/admin/adminGate";
 import { CollectionsTabs } from "@/components/admin/collections/CollectionsTabs";
+import { TECH_FONT } from "@/components/admin/collections/techFont";
 import { missingBuiltIns } from "@/lib/collectionPagesServer";
 import { getRepo } from "@/lib/db";
 
@@ -36,6 +37,7 @@ export default async function AdminCollectionsPage(props: PageProps<"/design/adm
       title="Collection pages"
       subtitle="The page sets on /collection-pages — what is listed, in what order, and whether it is free"
     >
+      <div className={`min-w-0 ${TECH_FONT}`}>
       <CollectionsTabs
         sets={sets}
         missing={missingBuiltIns(sets)}
@@ -45,6 +47,7 @@ export default async function AdminCollectionsPage(props: PageProps<"/design/adm
         referralsToCheck={referrals.filter((r) => r.status === "pending").length}
         tab={tab === "orders" || tab === "leads" ? tab : "sets"}
       />
+      </div>
     </AdminShell>
   );
 }

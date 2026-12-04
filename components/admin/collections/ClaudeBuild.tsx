@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BUILD_STEPS, type BuildJob, type BuildJobStatus, type BuildTrigger } from "@/lib/claudeBuildShared";
 import { Button, Icon, Panel } from "../../ui";
-import { FIELD, FoldTitle, api, useFolded } from "./shared";
+import { FIELD, FoldTitle, MONO, api, useFolded } from "./shared";
 
 /* ==========================================================================
    Claude Build — collection sets built by a Claude routine, on demand.
@@ -177,42 +177,62 @@ export function ClaudeBuild() {
         </div>
       </div>
 
-      {/* 2. Start build */}
+      {/* 2. Start build: how many, a note, then the button — labels on one line, fields on the next */}
       {starting && (
-        <div className="grid gap-2 rounded-pf-md border border-pf-border bg-pf-bg-deep p-3">
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="grid gap-1 text-[12px] text-pf-faint">
-              Số bộ cần build
-              <input
-                type="number"
-                min={1}
-                max={20}
-                value={count}
-                onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
-                className={`${FIELD} w-[110px]`}
-              />
+        <div className="grid gap-3 rounded-pf-md border border-pf-border bg-pf-bg-deep p-3">
+          <div className="grid gap-x-3 gap-y-1.5 sm:grid-cols-[110px_1fr]">
+            <label htmlFor="cb-count" className="text-[12px] text-pf-faint">
+              Số bộ
             </label>
-            <label className="grid min-w-[240px] flex-1 gap-1 text-[12px] text-pf-faint">
-              Ghi chú cho lượt này (không bắt buộc) — ngành, phong cách, dịp lễ…
-              <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={Math.min(14, Math.max(4, note.split("\n").length + Math.ceil(note.length / 140)))} placeholder="VD: 3 bộ skincare, phong cách tối giản" className={`${FIELD} resize-y`} />
+            <label htmlFor="cb-note" className="hidden text-[12px] text-pf-faint sm:block">
+              Ghi chú cho lượt này (không bắt buộc): ngành, phong cách, dịp lễ…
             </label>
-            <Button
-              icon="Rocket"
-              disabled={busy}
-              onClick={() =>
-                void post({ action: "start", count, note: note.trim() || undefined }).then((ok) => {
-                  if (ok) {
-                    setStarting(false);
-                    setNote("");
-                    setTab("running");
-                  }
-                })
-              }
-            >
-              Bắt đầu build {count} bộ
-            </Button>
+            <input
+              id="cb-count"
+              type="number"
+              min={1}
+              max={20}
+              value={count}
+              onChange={(e) => setCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+              className={`${FIELD} ${MONO} self-start`}
+            />
+            <label htmlFor="cb-note" className="text-[12px] text-pf-faint sm:hidden">
+              Ghi chú cho lượt này (không bắt buộc)
+            </label>
+            <textarea
+              id="cb-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={Math.min(14, Math.max(3, note.split("\n").length + Math.ceil(note.length / 140)))}
+              placeholder="VD: 3 bộ skincare, phong cách tối giản"
+              className={`${FIELD} resize-y`}
+            />
           </div>
-          {!data.criteria.trim() && <p className="text-[12px] text-pf-faint">Chưa có ý tưởng thêm — routine build theo tiêu chí tổng.</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[12px] text-pf-faint">
+              {data.criteria.trim() ? "Routine build theo tiêu chí tổng và tiêu chí trong Cài đặt." : "Chưa có tiêu chí thêm: routine build theo tiêu chí tổng."}
+            </p>
+            <div className="flex gap-2">
+              <Button variant="quiet" onClick={() => setStarting(false)}>
+                Huỷ
+              </Button>
+              <Button
+                icon="Rocket"
+                disabled={busy}
+                onClick={() =>
+                  void post({ action: "start", count, note: note.trim() || undefined }).then((ok) => {
+                    if (ok) {
+                      setStarting(false);
+                      setNote("");
+                      setTab("running");
+                    }
+                  })
+                }
+              >
+                Bắt đầu build {count} bộ
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 
