@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { BUILD_STEPS, type BuildJob, type BuildJobStatus, type BuildTrigger } from "@/lib/claudeBuildShared";
 import { Button, Icon, Panel } from "../../ui";
 import { FIELD, FoldTitle, MONO, api, useFolded } from "./shared";
@@ -12,6 +12,7 @@ import { FIELD, FoldTitle, MONO, api, useFolded } from "./shared";
    Four parts, top to bottom:
      header     the routine's account and last call · Cài đặt · Start build
      Start      how many sets, a note for this batch (opens on Start build)
+                (the tabs always open on the first, Đang build)
      Cài đặt    the extra criteria, and the Claude accounts (opens on Cài đặt)
      tabs       every set by state, with its count — Đang build shows each
                 running set's step line, Chờ upload .pagefly its drop box,
@@ -70,8 +71,6 @@ export function ClaudeBuild({ standalone = false }: { standalone?: boolean } = {
   const [addingAcc, setAddingAcc] = useState(false);
   const [acc, setAcc] = useState({ name: "", url: "", token: "" });
   const [tick, setTick] = useState(0);
-  /* the first load opens the tab with something in it — the running build, else what waits on you */
-  const picked = useRef(false);
 
   const active = Boolean(data?.jobs.some((j) => j.status === "running" || j.status === "queued"));
 
@@ -82,11 +81,6 @@ export function ClaudeBuild({ standalone = false }: { standalone?: boolean } = {
       if (!alive) return;
       if (res.ok) {
         setData({ jobs: res.jobs, criteria: res.criteria, trigger: res.trigger });
-        if (!picked.current) {
-          picked.current = true;
-          const first = TABS.find((t) => res.jobs.some((j) => t.statuses.includes(j.status)));
-          if (first) setTab(first.id);
-        }
         setNow(Date.now());
         setError(null);
       } else setError(res.error);
