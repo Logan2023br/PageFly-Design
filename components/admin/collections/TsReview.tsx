@@ -78,7 +78,7 @@ export function TsReview({
           >
             <Icon name={review.doneAt ? "CircleCheck" : "Clock"} size={14} />
             {review.reviewer} {review.doneAt ? "Done" : "Reviewing"}
-            <span className="font-[family-name:var(--font-tech-mono)] font-normal tabular-nums opacity-80">
+            <span className="font-mono font-normal tabular-nums opacity-80">
               {reviewTime(review.doneAt ?? review.startedAt).slice(0, 5)} {reviewTime(review.doneAt ?? review.startedAt).slice(11, 16)}
             </span>
           </span>

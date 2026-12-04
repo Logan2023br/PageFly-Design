@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import {
   MAX_FILE_BYTES,
-  VISIBILITY_LABEL,
   collectionFileUrl,
   formatBytes,
   formatPrice,
@@ -16,7 +15,7 @@ import type { CollectionFileKind, CollectionPageMeta, CollectionSetRecord } from
 import { Button, Icon, Panel } from "../../ui";
 import { PageThumb } from "../../landing/PagePreview";
 import { settingsOf } from "./CollectionSetsAdmin";
-import { AccessBadge, FIELD, FIELD_LABEL, Segmented, VisibilityBadge, api } from "./shared";
+import { FIELD, MONO, Segmented, api } from "./shared";
 
 /* ==========================================================================
    ONE SET: ITS PAGES ON THE LEFT, ITS SETTINGS ON THE RIGHT.
@@ -257,30 +256,39 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
   };
 
   return (
-    <div className="grid gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/design/admin/collections"
-          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-pf-muted transition-colors hover:text-pf-text"
-        >
-          <Icon name="ArrowLeft" size={14} />
-          All sets
-        </Link>
+    <div className="grid min-w-0 gap-5 [&>*]:min-w-0">
+      {/* the set at a glance: back, where it is shown, its files, the public page */}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-pf-border pb-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <Link
+            href="/design/admin/collections"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-pf-muted transition-colors hover:text-pf-text"
+          >
+            <Icon name="ArrowLeft" size={14} />
+            Tất cả bộ
+          </Link>
+          <StateMark visibility={set.visibility} />
+          <span className={`text-[12.5px] ${set.access === "paid" ? "text-pf-warn" : "text-pf-muted"}`}>
+            {set.access === "paid" ? `Trả phí · ${formatPrice(set.priceCents) ?? "chưa có giá"}` : "Tải miễn phí"}
+          </span>
+          <span className={`text-[12.5px] text-pf-muted ${MONO}`}>
+            {set.pages.length} trang · {previewable}/{set.pages.length} preview ·{" "}
+            <span className={downloadable < set.pages.length ? "text-pf-warn" : ""}>{downloadable}/{set.pages.length} .pagefly</span>
+          </span>
+        </div>
         <div className="flex items-center gap-2">
-          <VisibilityBadge visibility={set.visibility} />
-          <AccessBadge access={set.access} price={formatPrice(set.priceCents)} />
           <Link
             href={`/collection-pages/${set.slug}`}
             target="_blank"
             className="inline-flex h-8 items-center gap-1.5 rounded-pf-md border border-pf-border px-3 text-[12.5px] font-semibold text-pf-body transition-colors hover:border-pf-border-hi hover:text-pf-text"
           >
             <Icon name="ArrowUpRight" size={13} />
-            {set.visibility === "hidden" ? "Preview" : "Open public page"}
+            {set.visibility === "hidden" ? "Xem trước" : "Trang công khai"}
           </Link>
         </div>
       </div>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] [&>*]:min-w-0">
         {/* ============================ PAGES ============================ */}
         <section
           onDragOver={(e) => {
@@ -291,21 +299,21 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
             if (e.currentTarget === e.target) setDragging(false);
           }}
           onDrop={onDrop}
-          className="grid gap-3"
+          className="grid min-w-0 gap-3 [&>*]:min-w-0"
         >
           <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 className="text-[15px] font-semibold text-pf-text">Pages · {set.pages.length}</h2>
-              <p className="text-[12.5px] text-pf-faint">
-                {previewable} with a preview · {downloadable} with a .pagefly · the order here is the order on the public page
-              </p>
+            <div className="grid gap-0.5">
+              <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-pf-text">
+                Trang <span className={`ml-1 text-pf-faint ${MONO}`}>{set.pages.length}</span>
+              </h2>
+              <p className="text-[12.5px] text-pf-faint">Thứ tự ở đây là thứ tự trên trang công khai.</p>
             </div>
             <div className="flex items-center gap-2">
               <Button variant="ghost" icon="Plus" size="sm" onClick={() => setAdding(true)}>
-                New page
+                Trang mới
               </Button>
               <Button icon="Upload" size="sm" onClick={() => pick(null)}>
-                Add files
+                Thêm file
               </Button>
             </div>
           </div>
@@ -326,21 +334,21 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
           <button
             type="button"
             onClick={() => pick(null)}
-            className={`grid place-items-center gap-1.5 rounded-pf-card border-2 border-dashed px-6 py-7 text-center transition-colors ${
+            className={`flex w-full min-w-0 items-center gap-4 rounded-pf-card border border-dashed px-4 py-4 text-left transition-colors sm:px-5 ${
               dragging
                 ? "border-pf-primary-hi bg-pf-primary/10"
                 : "border-pf-border hover:border-pf-border-hi hover:bg-pf-card"
             }`}
           >
-            <Icon name="Upload" size={22} className="text-pf-primary-hi" />
-            <span className="text-[13.5px] font-semibold text-pf-text">
-              Drop .html and .pagefly files here
+            <span className="grid size-10 shrink-0 place-items-center rounded-pf-md bg-pf-primary/15 text-pf-primary-hi">
+              <Icon name="Upload" size={18} />
             </span>
-            <span className="text-[12px] text-pf-faint">
-              Each file finds its page by itself — from its name (<code>home.html</code>,{" "}
-              <code>02 Product.pagefly</code>, <code>Set - About.html</code>), the page name inside a .pagefly,
-              or an .html&apos;s title. One that matches no page becomes a new page, put at the number in its
-              name. Wrong page? Drop the file into that page&apos;s box instead. Up to 4 MB each.
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="text-[13.5px] font-semibold text-pf-text">Thả file .html và .pagefly vào đây, hoặc bấm để chọn</span>
+              <span className="text-[12px] text-pf-faint">
+                Mỗi file tự tìm trang của nó: theo tên file, tên trang trong .pagefly, hoặc title của .html. Không khớp trang nào thì thành trang mới.
+                Vào nhầm trang? Thả file vào ô của trang đó. Tối đa 4 MB mỗi file.
+              </span>
             </span>
           </button>
 
@@ -372,13 +380,13 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
           {uploads.length > 0 && (
             <Panel className="grid gap-1 p-3">
               <div className="flex items-center justify-between">
-                <span className={FIELD_LABEL}>Uploads</span>
+                <span className="text-[12.5px] font-semibold text-pf-text">Đang tải lên</span>
                 <button
                   type="button"
                   onClick={() => setUploads((u) => u.filter((x) => x.state === "sending" || x.state === "waiting"))}
                   className="text-[12px] text-pf-faint hover:text-pf-text"
                 >
-                  Clear
+                  Xoá danh sách
                 </button>
               </div>
               {uploads.map((u) => (
@@ -397,7 +405,7 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
                   <span className="truncate text-pf-body">{u.name}</span>
                   {u.to && <span className="shrink-0 font-semibold text-pf-text">{u.to}</span>}
                   <span className={`ml-auto shrink-0 ${u.state === "failed" ? "text-pf-danger" : "text-pf-faint"}`}>
-                    {u.state === "failed" ? u.error : u.state === "done" ? "Added" : u.state === "sending" ? "Uploading…" : "Waiting"}
+                    {u.state === "failed" ? u.error : u.state === "done" ? "Xong" : u.state === "sending" ? "Đang tải…" : "Chờ"}
                   </span>
                 </div>
               ))}
@@ -410,10 +418,11 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
             </p>
           )}
 
-          <ul className="grid gap-2.5">
+          <ul className="grid gap-2">
             {set.pages.map((page, at) => (
               <PageRow
                 key={page.id}
+                at={at}
                 setSlug={set.slug}
                 page={page}
                 first={at === 0}
@@ -444,10 +453,10 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
         {/* =========================== SETTINGS =========================== */}
         <aside className="lg:sticky lg:top-4">
           <Panel className="grid gap-4 p-4">
-            <h2 className="text-[15px] font-semibold text-pf-text">Settings</h2>
+            <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-pf-text">Cài đặt bộ</h2>
 
             <label className="grid gap-1.5">
-              <span className={FIELD_LABEL}>Name</span>
+              <span className={LABEL}>Tên</span>
               <input
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -456,75 +465,75 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
             </label>
 
             <label className="grid gap-1.5">
-              <span className={FIELD_LABEL}>URL</span>
+              <span className={LABEL}>URL</span>
               <div className="flex items-center rounded-pf-md border border-pf-border bg-pf-bg-deep focus-within:border-pf-primary-hi">
-                <span className="shrink-0 pl-3 text-[12.5px] text-pf-faint">/collection-pages/</span>
+                <span className={`shrink-0 pl-3 text-[12px] text-pf-faint ${MONO}`}>/collection-pages/</span>
                 <input
                   value={draft.slug}
                   onChange={(e) => setDraft({ ...draft, slug: e.target.value.toLowerCase() })}
                   onBlur={() => setDraft((d) => ({ ...d, slug: slugify(d.slug) || d.slug }))}
-                  className="min-w-0 flex-1 bg-transparent py-2 pr-3 text-[13px] text-pf-text outline-none"
+                  className={`min-w-0 flex-1 bg-transparent py-2 pr-3 text-[12.5px] text-pf-text outline-none ${MONO}`}
                 />
               </div>
             </label>
 
             <label className="grid gap-1.5">
-              <span className={FIELD_LABEL}>Description</span>
+              <span className={LABEL}>Mô tả</span>
               <textarea
                 value={draft.blurb}
                 onChange={(e) => setDraft({ ...draft, blurb: e.target.value })}
                 rows={3}
                 maxLength={300}
-                placeholder="One line naming the look — shown under the set's name."
+                placeholder="Một dòng mô tả phong cách — hiện dưới tên bộ."
                 className={`${FIELD} resize-y`}
               />
             </label>
 
             <div className="grid gap-1.5">
-              <span className={FIELD_LABEL}>Visibility</span>
+              <span className={LABEL}>Hiển thị</span>
               <Segmented
                 label="Visibility"
                 value={draft.visibility}
                 onChange={(v) => setDraft({ ...draft, visibility: v })}
                 options={[
-                  { id: "visible", label: VISIBILITY_LABEL.visible },
-                  { id: "preview", label: VISIBILITY_LABEL.preview },
-                  { id: "hidden", label: VISIBILITY_LABEL.hidden },
+                  { id: "visible", label: "Live" },
+                  { id: "preview", label: "Preview" },
+                  { id: "hidden", label: "Ẩn" },
                 ]}
               />
               <p className="text-[12px] text-pf-faint">
                 {draft.visibility === "hidden"
-                  ? "Only admins can open it — use Preview to check it first."
+                  ? "Chỉ admin mở được — dùng Xem trước để kiểm tra."
                   : previewable === 0
-                    ? "Shown, but it has no page with a preview yet, so it will not appear."
+                    ? "Đang bật, nhưng chưa trang nào có preview nên chưa hiện."
                     : draft.visibility === "preview"
-                      ? "Listed on /collection-pages-preview only — not on /collection-pages."
-                      : "Listed on /collection-pages for everyone."}
+                      ? "Chỉ hiện ở /collection-pages-preview, không ở /collection-pages."
+                      : "Hiện ở /collection-pages cho mọi người."}
               </p>
             </div>
 
             <div className="grid gap-1.5">
-              <span className={FIELD_LABEL}>Access</span>
+              <span className={LABEL}>Quyền tải</span>
               <Segmented
                 label="Access"
                 value={draft.access}
                 onChange={(v) => setDraft({ ...draft, access: v })}
                 options={[
-                  { id: "free", label: "Free download" },
-                  { id: "paid", label: "Paid" },
+                  { id: "free", label: "Miễn phí" },
+                  { id: "paid", label: "Trả phí" },
                 ]}
               />
               <p className="text-[12px] text-pf-faint">
                 {draft.access === "free"
-                  ? "Anyone can download every page and the whole set."
-                  : "Previews stay open; the files are held back and the button goes to checkout."}
+                  ? "Ai cũng tải được từng trang và cả bộ."
+                  : "Preview vẫn xem được; file bị giữ lại, nút tải dẫn tới trang thanh toán."}
               </p>
             </div>
 
             {draft.access === "paid" && (
               <>
                 <label className="grid gap-1.5">
-                  <span className={FIELD_LABEL}>Price (USD)</span>
+                  <span className={LABEL}>Giá (USD)</span>
                   <div className="flex items-center rounded-pf-md border border-pf-border bg-pf-bg-deep focus-within:border-pf-primary-hi">
                     <span className="pl-3 text-[13px] text-pf-faint">$</span>
                     <input
@@ -537,8 +546,7 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
                   </div>
                 </label>
                 <p className="text-[12px] text-pf-faint">
-                  Buyers fill in a checkout form with their store, name and email. Their orders
-                  land under Orders on the Collection pages screen for you to confirm by email.
+                  Người mua điền form thanh toán (store, tên, email). Đơn hiện ở tab Orders của Collection pages để bạn xác nhận qua email.
                 </p>
               </>
             )}
@@ -551,7 +559,7 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
 
             <div className="flex items-center gap-2">
               <Button onClick={() => void save()} disabled={!dirty || saving} className="flex-1">
-                {saving ? "Saving…" : saved ? "Saved" : "Save changes"}
+                {saving ? "Đang lưu…" : saved ? "Đã lưu" : "Lưu thay đổi"}
               </Button>
               {dirty && !saving && (
                 <Button
@@ -561,7 +569,7 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
                     setError(null);
                   }}
                 >
-                  Discard
+                  Huỷ
                 </Button>
               )}
             </div>
@@ -569,7 +577,7 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
 
           <div className="mt-3 flex justify-end">
             <Button variant="danger" size="sm" icon="Trash2" onClick={() => void removeSet()}>
-              Delete set
+              Xoá bộ
             </Button>
           </div>
         </aside>
@@ -587,6 +595,7 @@ export function CollectionSetEditor({ initial }: { initial: CollectionSetRecord 
    page is not shown, no .pagefly means it cannot be downloaded.
    ========================================================================== */
 function PageRow({
+  at,
   setSlug,
   page,
   first,
@@ -599,6 +608,7 @@ function PageRow({
   onDropFile,
   onSave,
 }: {
+  at: number;
   setSlug: string;
   page: CollectionPageMeta;
   first: boolean;
@@ -628,9 +638,9 @@ function PageRow({
   };
 
   return (
-    <li>
-      <Panel className={`flex gap-3 p-3 transition-opacity ${busy ? "opacity-60" : ""}`}>
-        <div className="flex flex-col gap-1">
+    <li className="min-w-0">
+      <Panel className={`flex min-w-0 gap-3 p-3 transition-opacity ${busy ? "opacity-60" : ""}`}>
+        <div className="flex flex-col items-center">
           <button
             type="button"
             onClick={() => onMove(-1)}
@@ -640,6 +650,7 @@ function PageRow({
           >
             <Icon name="ArrowUp" size={14} />
           </button>
+          <span className={`text-[11px] text-pf-faint ${MONO}`}>{String(at + 1).padStart(2, "0")}</span>
           <button
             type="button"
             onClick={() => onMove(1)}
@@ -657,7 +668,7 @@ function PageRow({
             target="_blank"
             rel="noreferrer"
             title="Open the preview full size"
-            className="group relative block aspect-[3/4] w-[88px] shrink-0 overflow-hidden rounded-pf-md border border-pf-border"
+            className="group relative hidden aspect-[3/4] w-[88px] shrink-0 overflow-hidden rounded-pf-md border border-pf-border sm:block"
           >
             <PageThumb
               set={{ id: setSlug, name: "", blurb: "", pages: [] }}
@@ -684,9 +695,9 @@ function PageRow({
               const files = Array.from(e.dataTransfer.files);
               if (files.length) onDropFile("html", files);
             }}
-            className="grid aspect-[3/4] w-[88px] shrink-0 place-items-center rounded-pf-md border border-dashed border-pf-border px-2 text-center text-[11px] text-pf-faint transition-colors hover:border-pf-border-hi hover:text-pf-text"
+            className="hidden aspect-[3/4] w-[88px] shrink-0 place-items-center rounded-pf-md border border-dashed border-pf-border px-2 text-center text-[11px] text-pf-faint transition-colors hover:border-pf-border-hi hover:text-pf-text sm:grid"
           >
-            Add an .html preview
+            Thêm .html
           </button>
         )}
 
@@ -700,7 +711,7 @@ function PageRow({
               className={`${FIELD} font-semibold`}
             />
             <div className="flex items-center rounded-pf-md border border-pf-border bg-pf-bg-deep focus-within:border-pf-primary-hi">
-              <span className="shrink-0 pl-3 text-[12px] text-pf-faint">/</span>
+              <span className={`shrink-0 pl-3 text-[12px] text-pf-faint ${MONO}`}>/</span>
               <input
                 value={slug}
                 onChange={(e) => setPageSlug(e.target.value.toLowerCase())}
@@ -710,7 +721,7 @@ function PageRow({
                   if (next && next !== page.slug) void commit({ slug: next });
                 }}
                 aria-label="Page URL"
-                className="min-w-0 flex-1 bg-transparent py-2 pl-1 pr-3 text-[12.5px] text-pf-body outline-none"
+                className={`min-w-0 flex-1 bg-transparent py-2 pl-1 pr-3 text-[12.5px] text-pf-body outline-none ${MONO}`}
               />
             </div>
           </div>
@@ -718,7 +729,7 @@ function PageRow({
             value={blurb}
             onChange={(e) => setBlurb(e.target.value)}
             onBlur={() => blurb.trim() !== page.blurb && void commit({ blurb: blurb.trim() })}
-            placeholder="One line under the card — what this page is for"
+            placeholder="Một dòng dưới thẻ: trang này để làm gì"
             aria-label="Page description"
             className={FIELD}
           />
@@ -726,14 +737,14 @@ function PageRow({
             <FileZone
               kind="html"
               size={page.htmlSize}
-              missing="Not shown until it has one"
+              missing="chưa có thì trang không hiện"
               onPick={() => onReplace("html")}
               onDrop={(files) => onDropFile("html", files)}
             />
             <FileZone
               kind="pagefly"
               size={page.pageflySize}
-              missing={free ? "Nothing to download yet" : "No file held for buyers"}
+              missing={free ? "chưa có gì để tải" : "chưa có file cho người mua"}
               onPick={() => onReplace("pagefly")}
               onDrop={(files) => onDropFile("pagefly", files)}
             />
@@ -778,7 +789,7 @@ function FileZone({
 }) {
   const [over, setOver] = useState(false);
   const has = size !== null;
-  const name = kind === "html" ? "HTML preview" : ".pagefly file";
+  const name = kind === "html" ? "HTML preview" : ".pagefly";
 
   return (
     <button
@@ -798,7 +809,7 @@ function FileZone({
         if (files.length) onDrop(files);
       }}
       title={has ? `Drop or choose a file to replace the ${name}` : `Drop or choose the ${name}`}
-      className={`flex items-center gap-2.5 rounded-pf-md border px-3 py-2.5 text-left transition-colors ${
+      className={`flex min-w-0 items-center gap-2.5 rounded-pf-md border px-3 py-2 text-left transition-colors ${
         over
           ? "border-pf-primary-hi bg-pf-primary/15"
           : has
@@ -816,12 +827,27 @@ function FileZone({
       <span className="min-w-0">
         <span className="block text-[12.5px] font-semibold text-pf-text">
           {name}
-          {has && <span className="ml-1.5 font-normal text-pf-faint">{formatBytes(size)}</span>}
+          {has && <span className={`ml-1.5 font-normal text-pf-faint ${MONO}`}>{formatBytes(size)}</span>}
         </span>
         <span className={`block truncate text-[11.5px] ${has ? "text-pf-faint" : "text-pf-warn"}`}>
-          {over ? "Drop to upload" : has ? "Drop a new file to replace" : `Drop .${kind} here · ${missing}`}
+          {over ? "Thả để tải lên" : has ? "Thả file mới để thay" : `Thả .${kind} vào đây · ${missing}`}
         </span>
       </span>
     </button>
+  );
+}
+
+/** A field's name in the settings: sentence case, quiet. */
+const LABEL = "text-[12px] font-medium text-pf-muted";
+
+/** Where the set is shown: a dot and a word, as on the list of sets. */
+function StateMark({ visibility }: { visibility: CollectionSetRecord["visibility"] }) {
+  const [dot, text, cls] =
+    visibility === "visible" ? ["bg-pf-success", "Live", "text-pf-success"] : visibility === "preview" ? ["bg-pf-primary-hi", "Preview", "text-pf-primary-hi"] : ["bg-pf-faint", "Ẩn", "text-pf-faint"];
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-[12.5px] font-medium ${cls}`}>
+      <span className={`size-1.5 rounded-full ${dot}`} aria-hidden />
+      {text}
+    </span>
   );
 }

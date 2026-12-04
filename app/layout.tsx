@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Inter } from "next/font/google";
+import { Space_Grotesk, Geist, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { WEBFONT_CSS_URL } from "@/lib/styleTokens";
 import {
@@ -7,21 +7,29 @@ import {
   GoogleTagManagerNoScript,
 } from "@/components/GoogleTagManager";
 
-/* Display + body pairing. pagefly.io's exact typeface could not be confirmed
-   (the site rate-limited every fetch), so these are the fallbacks the brief
-   names. Swapping in PageFly's real font is a change to these two calls only —
-   the `--pf-font-*` variable names are what the token layer consumes. */
-const display = Plus_Jakarta_Sans({
+/* Three faces, each with one job — a technical look, not one font for all:
+     display  Space Grotesk   headings, titles, the big numbers' words
+     body     Geist           everything read: copy, labels, buttons, fields
+     mono     JetBrains Mono  what a machine counts or types: numbers, slugs,
+                              dates, sizes, codes, ids
+   All three carry Vietnamese. Swapping one is a change to its call only — the
+   `--pf-font-*` variable names are what the token layer consumes. */
+const display = Space_Grotesk({
   variable: "--pf-font-display",
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+  subsets: ["latin", "latin-ext", "vietnamese"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
-const body = Inter({
+const body = Geist({
   variable: "--pf-font-body",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  subsets: ["latin", "latin-ext", "vietnamese"],
+  display: "swap",
+});
+
+const mono = JetBrains_Mono({
+  variable: "--pf-font-mono",
+  subsets: ["latin", "latin-ext", "vietnamese"],
   display: "swap",
 });
 
@@ -60,7 +68,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${display.variable} ${body.variable}`}
+      className={`${display.variable} ${body.variable} ${mono.variable}`}
     >
       {/* Tailwind Preflight is not imported, so the host document gets its
           margin reset inline rather than via a global stylesheet rule. When

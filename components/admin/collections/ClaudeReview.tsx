@@ -44,11 +44,13 @@ const RESULT: Record<string, { label: string; cls: string }> = {
 /** A set the admin can pick for a review. */
 export type ReviewPick = { slug: string; name: string; reviewable: boolean; why?: string; reviewed: boolean };
 
-export function ClaudeReview({ sets = [] }: { sets?: ReviewPick[] }) {
+export function ClaudeReview({ sets = [], standalone = false }: { sets?: ReviewPick[]; standalone?: boolean }) {
   const [state, setState] = useState<ClaudeReviewState | null>(null);
   const [picking, setPicking] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [folded, flip] = useFolded("claude-review");
+  const [storedFold, flip] = useFolded("claude-review");
+  /* in a tab of its own it is always open */
+  const folded = standalone ? false : storedFold;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -140,7 +142,7 @@ export function ClaudeReview({ sets = [] }: { sets?: ReviewPick[] }) {
     <Panel className="grid gap-3 border-pf-primary-hi/30 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="grid gap-0.5">
-          <FoldTitle icon="Sparkles" title="Claude Review" folded={false} onFlip={flip} />
+          <FoldTitle icon="Sparkles" title="Claude Review" folded={false} onFlip={flip} fixed={standalone} />
           <p className="text-[12.5px] text-pf-muted">{headline}</p>
         </div>
         <div className="flex items-center gap-2">

@@ -93,7 +93,7 @@ export function FunnelTiles({ tiles, title }: { tiles: Tile[]; title?: ReactNode
           const inner = (
             <>
               <span className="text-[12px] text-pf-muted">{t.label}</span>
-              <span className={`text-[24px] font-bold leading-tight tabular-nums ${t.tone === "bad" ? "text-pf-danger" : t.tone === "warn" ? "text-pf-warn" : "text-pf-text"}`}>
+              <span className={`font-mono text-[24px] font-semibold leading-tight tracking-[-0.02em] tabular-nums ${t.tone === "bad" ? "text-pf-danger" : t.tone === "warn" ? "text-pf-warn" : "text-pf-text"}`}>
                 {typeof t.n === "number" ? fmt(t.n) : t.n}
               </span>
               <span className="text-[11.5px] text-pf-faint">{t.note ?? " "}</span>
@@ -168,7 +168,7 @@ export function SectionTabs({
             }`}
           >
             {t.label}
-            {chip && <span className={`rounded-pf-pill px-1.5 text-[11px] ${chip}`}>{fmt(n ?? 0)}</span>}
+            {chip && <span className={`rounded-pf-pill px-1.5 font-mono text-[11px] tabular-nums ${chip}`}>{fmt(n ?? 0)}</span>}
             {t.extra}
           </Link>
         );

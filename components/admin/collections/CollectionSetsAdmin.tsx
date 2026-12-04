@@ -10,8 +10,6 @@ import type { IconName } from "@/lib/icons";
 import { PageThumb } from "../../landing/PagePreview";
 import { MONO, api } from "./shared";
 import { TsReview } from "./TsReview";
-import { ClaudeBuild } from "./ClaudeBuild";
-import { ClaudeReview } from "./ClaudeReview";
 
 /* ==========================================================================
    /design/admin/collections — every set, in the order the public page shows
@@ -153,17 +151,6 @@ export function CollectionSetsAdmin({
           <span className="bg-pf-faint/50" style={{ width: `${(hidden / Math.max(1, sets.length)) * 100}%` }} />
         </div>
       </section>
-
-      {/* 2. what runs by itself */}
-      <div className="grid gap-3">
-        <ClaudeReview
-          sets={sets.map((s) => {
-            const why = s.visibility === "hidden" ? "đang ẩn" : s.access === "paid" ? "bộ trả phí" : !s.pages.some((p) => p.pageflySize !== null) ? "chưa có .pagefly" : undefined;
-            return { slug: s.slug, name: s.name, reviewable: !why, why, reviewed: !!s.review?.doneAt };
-          })}
-        />
-        <ClaudeBuild />
-      </div>
 
       {/* 3. the list's own bar: find, then add */}
       <div className="flex flex-wrap items-center gap-2">

@@ -129,7 +129,7 @@ export function AdminShell({
                         {badge && badge.n > 0 && (
                           <span
                             title={badge.failed > 0 ? `${badge.failed} tin gửi lỗi` : undefined}
-                            className={`rounded-pf-pill px-1.5 text-[11px] ${badge.failed > 0 ? "bg-pf-danger text-white" : "bg-pf-warn/25 text-pf-warn"}`}
+                            className={`rounded-pf-pill px-1.5 font-mono text-[11px] tabular-nums ${badge.failed > 0 ? "bg-pf-danger text-white" : "bg-pf-warn/25 text-pf-warn"}`}
                           >
                             {badge.n}
                           </span>

@@ -27,7 +27,9 @@ export default async function AdminCollectionSetPage(props: PageProps<"/design/a
 
   return (
     <AdminShell current="collections" title={set.name} subtitle={`/collection-pages/${set.slug}`}>
-      <CollectionSetEditor initial={set} />
+      <div className="min-w-0">
+        <CollectionSetEditor initial={set} />
+      </div>
     </AdminShell>
   );
 }

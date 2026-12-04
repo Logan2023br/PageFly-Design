@@ -51,9 +51,11 @@ function since(iso: string | null, now: number): string {
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—";
 
-export function ClaudeBuild() {
+export function ClaudeBuild({ standalone = false }: { standalone?: boolean } = {}) {
   const [data, setData] = useState<Data | null>(null);
-  const [folded, flip] = useFolded("claude-build");
+  const [storedFold, flip] = useFolded("claude-build");
+  /* in a tab of its own it is always open */
+  const folded = standalone ? false : storedFold;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(0);
@@ -147,7 +149,7 @@ export function ClaudeBuild() {
       {/* 1. header: what it is, how the routine is, the two actions */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
-          <FoldTitle icon="Rocket" title="Claude Build Premium" folded={false} onFlip={flip} />
+          <FoldTitle icon="Rocket" title="Claude Build Premium" folded={false} onFlip={flip} fixed={standalone} />
           <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-pf-muted">
             <span className={`size-2 rounded-full ${data.trigger.configured ? "bg-pf-success" : "bg-pf-warn"}`} aria-hidden />
             <span className="font-semibold text-pf-body">{activeAccount?.name ?? "Chưa có tài khoản"}</span>

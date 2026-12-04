@@ -138,7 +138,15 @@ export function useFolded(key: string): [boolean, () => void] {
 }
 
 /** A panel's title, with the arrow that folds the panel to this one row. */
-export function FoldTitle({ icon, title, folded, onFlip }: { icon: IconName; title: string; folded: boolean; onFlip: () => void }) {
+export function FoldTitle({ icon, title, folded, onFlip, fixed }: { icon: IconName; title: string; folded: boolean; onFlip: () => void; fixed?: boolean }) {
+  /* fixed: the panel has a tab of its own and never folds — just its title */
+  if (fixed)
+    return (
+      <span className="flex w-fit items-center gap-2 text-[15px] font-semibold text-pf-text">
+        <Icon name={icon} size={16} />
+        {title}
+      </span>
+    );
   return (
     <button
       type="button"
@@ -156,6 +164,5 @@ export function FoldTitle({ icon, title, folded, onFlip }: { icon: IconName; tit
   );
 }
 
-/** Numbers, slugs, dates on the Collection pages screens: Geist Mono (set by
-    TECH_FONT on the screen's wrapper), figures of one width. */
-export const MONO = "font-[family-name:var(--font-tech-mono)] tabular-nums";
+/** Numbers, slugs, dates: the mono face (JetBrains Mono), figures of one width. */
+export const MONO = "font-mono tabular-nums";

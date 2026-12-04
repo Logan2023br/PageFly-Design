@@ -7,10 +7,9 @@
    To re-sample the brand: change values in the `@theme` block below ONLY.
    Nothing else in the codebase hardcodes a brand color.
 
-   NOTE ON FONTS: pagefly.io's exact typeface could not be confirmed (the site
-   returned HTTP 429 on fetch). Per the brief we fall back to Plus Jakarta Sans
-   (display) + Inter (body). To swap in PageFly's real font, change the two
-   next/font imports in app/layout.tsx — the token names below do not move.
+   FONTS: Space Grotesk (display), Geist (body), JetBrains Mono (mono: numbers,
+   slugs, dates, codes) — the next/font calls in app/layout.tsx. To swap one,
+   change its call there; the token names below do not move.
    ========================================================================== */
 
 @theme {
@@ -68,7 +67,8 @@
   /* ---- type ----------------------------------------------------------- */
   --font-display: var(--pf-font-display), ui-sans-serif, system-ui, sans-serif;
   --font-body: var(--pf-font-body), ui-sans-serif, system-ui, sans-serif;
-  --font-mono-pf: ui-monospace, "SF Mono", Menlo, monospace;
+  --font-mono-pf: var(--pf-font-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --font-mono: var(--pf-font-mono), ui-monospace, "SF Mono", Menlo, monospace;
 
   --text-pf-hero: clamp(2.5rem, 5.2vw, 4.25rem);
   --text-pf-hero--line-height: 1.04;

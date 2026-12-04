@@ -1,9 +1,12 @@
 import { AdminShell } from "@/components/admin/AdminShell";
 import { adminGate } from "@/components/admin/adminGate";
-import { CollectionsTabs } from "@/components/admin/collections/CollectionsTabs";
-import { TECH_FONT } from "@/components/admin/collections/techFont";
+import { CollectionsTabs, type Tab } from "@/components/admin/collections/CollectionsTabs";
+
 import { missingBuiltIns } from "@/lib/collectionPagesServer";
 import { getRepo } from "@/lib/db";
+
+/* the tabs a ?tab= link may open (a value from a client module is not readable here) */
+const TABS: Tab[] = ["sets", "build", "review", "orders", "leads"];
 
 /* /design/admin/collections — the sets on /collection-pages. Read on the
    server like the other admin screens. */
@@ -37,7 +40,7 @@ export default async function AdminCollectionsPage(props: PageProps<"/design/adm
       title="Collection pages"
       subtitle="The page sets on /collection-pages — what is listed, in what order, and whether it is free"
     >
-      <div className={`min-w-0 ${TECH_FONT}`}>
+      <div className="min-w-0">
       <CollectionsTabs
         sets={sets}
         missing={missingBuiltIns(sets)}
@@ -45,7 +48,7 @@ export default async function AdminCollectionsPage(props: PageProps<"/design/adm
         ordersError={read.error}
         leads={leads}
         referralsToCheck={referrals.filter((r) => r.status === "pending").length}
-        tab={tab === "orders" || tab === "leads" ? tab : "sets"}
+        tab={(TABS as string[]).includes(String(tab)) ? (tab as Tab) : "sets"}
       />
       </div>
     </AdminShell>
