@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BUILD_STEPS, type BuildJob, type BuildJobStatus, type BuildTrigger } from "@/lib/claudeBuildShared";
 import { Button, Icon, Panel } from "../../ui";
 import { FIELD, FoldTitle, api, useFolded } from "./shared";
@@ -9,12 +9,15 @@ import { FIELD, FoldTitle, api, useFolded } from "./shared";
 /* ==========================================================================
    Claude Build — collection sets built by a Claude routine, on demand.
 
-   "Start build" queues N sets and fires the routine at once (its API
-   trigger). While it works, each running set shows where it is — a step line
-   (Nhận việc → … → Upload) with the routine's own words under it. Below,
-   every set it was asked for, by state: Đang build, Chờ build, Đã build,
-   Lỗi / Huỷ — each with its count. A built set is a normal set in the list
-   underneath (as Preview), its .html and .pagefly already in.
+   Four parts, top to bottom:
+     header     the routine's account and last call · Cài đặt · Start build
+     Start      how many sets, a note for this batch (opens on Start build)
+     Cài đặt    the extra criteria, and the Claude accounts (opens on Cài đặt)
+     tabs       every set by state, with its count — Đang build shows each
+                running set's step line, Chờ upload .pagefly its drop box,
+                the others one row per set.
+   A built set is a normal set in the list underneath (as Preview), its .html
+   and .pagefly already in.
    ========================================================================== */
 
 type Data = { jobs: BuildJob[]; criteria: string; trigger: BuildTrigger };
@@ -65,6 +68,8 @@ export function ClaudeBuild() {
   const [addingAcc, setAddingAcc] = useState(false);
   const [acc, setAcc] = useState({ name: "", url: "", token: "" });
   const [tick, setTick] = useState(0);
+  /* the first load opens the tab with something in it — the running build, else what waits on you */
+  const picked = useRef(false);
 
   const active = Boolean(data?.jobs.some((j) => j.status === "running" || j.status === "queued"));
 
@@ -75,6 +80,11 @@ export function ClaudeBuild() {
       if (!alive) return;
       if (res.ok) {
         setData({ jobs: res.jobs, criteria: res.criteria, trigger: res.trigger });
+        if (!picked.current) {
+          picked.current = true;
+          const first = TABS.find((t) => res.jobs.some((j) => t.statuses.includes(j.status)));
+          if (first) setTab(first.id);
+        }
         setNow(Date.now());
         setError(null);
       } else setError(res.error);
@@ -129,25 +139,45 @@ export function ClaudeBuild() {
       </Panel>
     );
 
+  const activeAccount = data.trigger.accounts.find((a) => a.active);
+  const main = data.trigger.accounts.find((a) => a.id === "main");
+
   return (
     <Panel className="grid gap-4 border-pf-primary-hi/30 p-4">
-      {/* header */}
+      {/* 1. header: what it is, how the routine is, the two actions */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="grid gap-0.5">
+        <div className="grid gap-1">
           <FoldTitle icon="Rocket" title="Claude Build Premium" folded={false} onFlip={flip} />
-          <p className="text-[12.5px] text-pf-muted">Claude routine dựng bộ collection page theo tiêu chí, rồi tự đưa .html và .pagefly vào đây.</p>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-pf-muted">
+            <span className={`size-2 rounded-full ${data.trigger.configured ? "bg-pf-success" : "bg-pf-warn"}`} aria-hidden />
+            <span className="font-semibold text-pf-body">{activeAccount?.name ?? "Chưa có tài khoản"}</span>
+            <span>
+              · {data.trigger.lastResult ?? (data.trigger.configured ? "sẵn sàng" : "chưa cấu hình API trigger")}
+              {data.trigger.lastFiredAt && ` · ${since(data.trigger.lastFiredAt, now)} trước`}
+            </span>
+            {data.trigger.session && (
+              <a href={data.trigger.session} target="_blank" rel="noreferrer" className="font-semibold text-pf-primary-hi hover:underline">
+                Mở phiên Claude
+              </a>
+            )}
+            {data.trigger.configured && (
+              <button type="button" disabled={busy} onClick={() => void post({ action: "fire" })} className="font-semibold text-pf-body hover:text-pf-text">
+                Gọi lại routine
+              </button>
+            )}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" icon="Pencil" onClick={() => (setCriteria(data.criteria), setEditCriteria(!editCriteria))}>
-            Tiêu chí build
+          <Button variant="ghost" icon="Settings" onClick={() => (setCriteria(data.criteria), setStarting(false), setEditCriteria(!editCriteria))}>
+            Cài đặt
           </Button>
-          <Button icon="Rocket" onClick={() => setStarting(!starting)} disabled={busy}>
+          <Button icon="Rocket" onClick={() => (setEditCriteria(false), setStarting(!starting))} disabled={busy}>
             Start build
           </Button>
         </div>
       </div>
 
-      {/* start form */}
+      {/* 2. Start build */}
       {starting && (
         <div className="grid gap-2 rounded-pf-md border border-pf-border bg-pf-bg-deep p-3">
           <div className="flex flex-wrap items-end gap-3">
@@ -182,213 +212,178 @@ export function ClaudeBuild() {
               Bắt đầu build {count} bộ
             </Button>
           </div>
-          {error && <p className="text-[12.5px] text-pf-danger">Không bắt đầu được: {error}</p>}
           {!data.criteria.trim() && <p className="text-[12px] text-pf-faint">Chưa có ý tưởng thêm — routine build theo tiêu chí tổng.</p>}
         </div>
       )}
 
-      {/* criteria editor */}
+      {/* 3. Cài đặt: the extra criteria, and the Claude accounts */}
       {editCriteria && (
-        <div className="grid gap-2 rounded-pf-md border border-pf-border bg-pf-bg-deep p-3">
-          <p className="text-[12px] text-pf-faint">Ý tưởng thêm cho các lần build (không bắt buộc): phong cách, ngành, section hay hiệu ứng bạn muốn thấy… Routine kết hợp phần này với tiêu chí tổng (scripts/claude-build/criteria-premium.md); để trống thì chỉ dùng tiêu chí tổng.</p>
-          <textarea value={criteria} onChange={(e) => setCriteria(e.target.value)} className={`${FIELD} min-h-[220px] font-mono text-[12.5px]`} />
-          <div className="flex gap-2">
-            <Button icon="Check" disabled={busy} onClick={() => void post({ action: "criteria", text: criteria }).then((ok) => ok && setEditCriteria(false))}>
-              Lưu tiêu chí
-            </Button>
-            <Button variant="quiet" onClick={() => setEditCriteria(false)}>
-              Huỷ
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* the routine */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-pf-muted">
-        <span className={`size-2 rounded-full ${data.trigger.configured ? "bg-pf-success" : "bg-pf-warn"}`} aria-hidden />
-        <span>
-          Routine: {data.trigger.lastResult ?? (data.trigger.configured ? "sẵn sàng" : "chưa cấu hình API trigger")}
-          {data.trigger.lastFiredAt && ` · ${since(data.trigger.lastFiredAt, now)} trước`}
-        </span>
-        {data.trigger.session && (
-          <a href={data.trigger.session} target="_blank" rel="noreferrer" className="font-semibold text-pf-primary-hi hover:underline">
-            Mở phiên Claude
-          </a>
-        )}
-        {data.trigger.configured && (
-          <button type="button" disabled={busy} onClick={() => void post({ action: "fire" })} className="font-semibold text-pf-body hover:text-pf-text">
-            Gọi lại routine
-          </button>
-        )}
-        {data.trigger.tokenFrom === "env" ? (
-          <span className="text-pf-faint">Token: trên server (…{data.trigger.tokenEnd})</span>
-        ) : (
-          <button type="button" onClick={() => (setToken(""), setEditToken(!editToken))} className="font-semibold text-pf-body hover:text-pf-text">
-            {data.trigger.tokenFrom === "panel" ? `Token: …${data.trigger.tokenEnd} · Đổi` : "Nhập trigger token"}
-          </button>
-        )}
-      </div>
-
-      {/* the trigger token, until it is on the VPS */}
-      {editToken && data.trigger.tokenFrom !== "env" && (
-        <div className="grid gap-2 rounded-pf-md border border-pf-border bg-pf-bg-deep p-3">
-          <p className="text-[12px] text-pf-faint">
-            Token của API trigger (sk-ant-oat01-…), để “Start build” gọi routine ngay. Lưu trên server, không hiện lại ở đây. Khi đặt
-            CLAUDE_BUILD_TRIGGER_TOKEN trên VPS thì biến đó được dùng thay.
-          </p>
-          <input
-            type="password"
-            autoComplete="off"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="sk-ant-oat01-…"
-            className={`${FIELD} font-mono text-[12.5px]`}
-          />
-          <div className="flex gap-2">
-            <Button icon="Check" disabled={busy || !token.trim()} onClick={() => void post({ action: "token", token }).then((ok) => ok && (setToken(""), setEditToken(false)))}>
-              Lưu token
-            </Button>
-            {data.trigger.tokenFrom === "panel" && (
-              <Button variant="ghost" disabled={busy} onClick={() => void post({ action: "token", token: "" }).then((ok) => ok && setEditToken(false))}>
-                Xoá token
+        <div className="grid gap-4 rounded-pf-md border border-pf-border bg-pf-bg-deep p-3">
+          <div className="grid gap-2">
+            <p className="text-[12.5px] font-semibold text-pf-text">Tiêu chí build</p>
+            <p className="text-[12px] text-pf-faint">Ý tưởng thêm cho mọi lần build (không bắt buộc): phong cách, ngành, section, hiệu ứng… Kết hợp với tiêu chí tổng (scripts/claude-build/criteria-premium.md); để trống thì chỉ dùng tiêu chí tổng.</p>
+            <textarea value={criteria} onChange={(e) => setCriteria(e.target.value)} className={`${FIELD} min-h-[180px] font-mono text-[12.5px]`} />
+            <div>
+              <Button icon="Check" disabled={busy || criteria === data.criteria} onClick={() => void post({ action: "criteria", text: criteria })}>
+                Lưu tiêu chí
               </Button>
+            </div>
+          </div>
+
+          <div className="grid gap-2 border-t border-pf-border pt-3">
+            <p className="text-[12.5px] font-semibold text-pf-text">Tài khoản Claude</p>
+            <p className="text-[12px] text-pf-faint">
+              Mỗi tài khoản có một routine Claude Build riêng. Tài khoản đang dùng hết lượt: bấm “Dùng” ở tài khoản khác — các bộ chờ build được giao ngay; bộ đang dở bấm “Tiếp tục”. Cách dựng: scripts/claude-build/SETUP-ACCOUNT.md.
+            </p>
+            <ul className="grid gap-1">
+              {data.trigger.accounts.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-pf-md border border-pf-border px-3 py-2 text-[12.5px]">
+                  <span className={`size-2 rounded-full ${a.active ? "bg-pf-success" : a.ready ? "bg-pf-faint" : "bg-pf-warn"}`} aria-hidden />
+                  <span className="font-semibold text-pf-text">{a.name}</span>
+                  <span className="text-pf-faint">
+                    {a.tokenEnd ? `token …${a.tokenEnd}` : "chưa có token"}
+                    {a.id === "main" && data.trigger.tokenFrom === "env" && " · trên server"}
+                  </span>
+                  <span className="ml-auto flex items-center gap-3">
+                    {a.id === "main" && data.trigger.tokenFrom !== "env" && (
+                      <button type="button" onClick={() => (setToken(""), setEditToken(!editToken))} className="font-semibold text-pf-body hover:text-pf-text">
+                        {data.trigger.tokenFrom === "panel" ? "Đổi token" : "Nhập token"}
+                      </button>
+                    )}
+                    {a.active ? (
+                      <span className="font-semibold text-pf-success">Đang dùng</span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy || !a.ready}
+                        onClick={() => void post({ action: "account_use", accountId: a.id })}
+                        className="font-semibold text-pf-primary-hi hover:underline disabled:opacity-50"
+                      >
+                        Dùng
+                      </button>
+                    )}
+                    {a.id !== "main" && !a.active && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => window.confirm(`Xoá "${a.name}" khỏi danh sách?`) && void post({ action: "account_remove", accountId: a.id })}
+                        className="text-pf-faint hover:text-pf-danger"
+                      >
+                        Xoá
+                      </button>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            {editToken && main && data.trigger.tokenFrom !== "env" && (
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  placeholder="Token của tài khoản chính: sk-ant-oat01-…"
+                  className={`${FIELD} min-w-[240px] flex-1 font-mono text-[12.5px]`}
+                />
+                <Button icon="Check" disabled={busy || !token.trim()} onClick={() => void post({ action: "token", token }).then((ok) => ok && (setToken(""), setEditToken(false)))}>
+                  Lưu
+                </Button>
+                {data.trigger.tokenFrom === "panel" && (
+                  <Button variant="ghost" disabled={busy} onClick={() => void post({ action: "token", token: "" }).then((ok) => ok && setEditToken(false))}>
+                    Xoá token
+                  </Button>
+                )}
+              </div>
             )}
-            <Button variant="quiet" onClick={() => (setToken(""), setEditToken(false))}>
-              Huỷ
-            </Button>
+
+            {addingAcc ? (
+              <div className="grid gap-2 sm:grid-cols-[180px_1fr_1fr_auto] sm:items-start">
+                <input value={acc.name} onChange={(e) => setAcc({ ...acc, name: e.target.value })} placeholder="Tên (vd: Tài khoản 2)" className={`${FIELD} text-[12.5px]`} />
+                <input
+                  value={acc.url}
+                  onChange={(e) => setAcc({ ...acc, url: e.target.value })}
+                  placeholder="https://api.anthropic.com/v1/claude_code/routines/trig_…/fire"
+                  className={`${FIELD} font-mono text-[12px]`}
+                />
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={acc.token}
+                  onChange={(e) => setAcc({ ...acc, token: e.target.value })}
+                  placeholder="sk-ant-oat01-…"
+                  className={`${FIELD} font-mono text-[12px]`}
+                />
+                <div className="flex gap-2">
+                  <Button
+                    icon="Check"
+                    disabled={busy || !acc.name.trim() || !acc.url.trim() || !acc.token.trim()}
+                    onClick={() =>
+                      void post({ action: "account_add", ...acc }).then((ok) => ok && (setAcc({ name: "", url: "", token: "" }), setAddingAcc(false)))
+                    }
+                  >
+                    Lưu
+                  </Button>
+                  <Button variant="quiet" onClick={() => setAddingAcc(false)}>
+                    Huỷ
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <Button variant="ghost" icon="Plus" onClick={() => setAddingAcc(true)}>
+                  Thêm tài khoản
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* the Claude accounts the routine is set up in — one press switches */}
-      <div className="grid gap-2 rounded-pf-md border border-pf-border bg-pf-bg-deep p-3">
-        <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          <span className="font-semibold text-pf-text">Tài khoản Claude:</span>
-          {data.trigger.accounts.map((a) => (
-            <span
-              key={a.id}
-              className={`inline-flex items-center gap-1.5 rounded-pf-pill border px-2.5 py-1 ${
-                a.active ? "border-pf-primary-hi bg-pf-primary/15 text-pf-text" : "border-pf-border text-pf-muted"
-              }`}
-            >
-              <span className={`size-1.5 rounded-full ${a.active ? "bg-pf-success" : a.ready ? "bg-pf-faint" : "bg-pf-warn"}`} aria-hidden />
-              <span className="font-semibold">{a.name}</span>
-              {a.tokenEnd && <span className="text-pf-faint">…{a.tokenEnd}</span>}
-              {a.active ? (
-                <span className="text-pf-success">đang dùng</span>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy || !a.ready}
-                  onClick={() => void post({ action: "account_use", accountId: a.id })}
-                  className="font-semibold text-pf-primary-hi hover:underline disabled:opacity-50"
-                >
-                  Dùng tài khoản này
-                </button>
-              )}
-              {a.id !== "main" && !a.active && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  title="Xoá tài khoản"
-                  onClick={() => window.confirm(`Xoá "${a.name}" khỏi danh sách?`) && void post({ action: "account_remove", accountId: a.id })}
-                  className="text-pf-faint hover:text-pf-danger"
-                >
-                  ✕
-                </button>
-              )}
-            </span>
-          ))}
-          <button type="button" onClick={() => setAddingAcc(!addingAcc)} className="font-semibold text-pf-body hover:text-pf-text">
-            + Thêm tài khoản
-          </button>
-        </div>
-        <p className="text-[11.5px] text-pf-faint">
-          Tài khoản đang dùng hết lượt? Bấm “Dùng tài khoản này” ở tài khoản khác: các bộ đang chờ được giao ngay cho nó; bộ đang dở thì bấm “Tiếp tục” ở bộ đó. Cách dựng routine ở tài khoản mới: scripts/claude-build/SETUP-ACCOUNT.md.
-        </p>
-        {addingAcc && (
-          <div className="grid gap-2 sm:grid-cols-[180px_1fr_1fr_auto] sm:items-start">
-            <input value={acc.name} onChange={(e) => setAcc({ ...acc, name: e.target.value })} placeholder="Tên (vd: Tài khoản Tú)" className={`${FIELD} text-[12.5px]`} />
-            <input
-              value={acc.url}
-              onChange={(e) => setAcc({ ...acc, url: e.target.value })}
-              placeholder="https://api.anthropic.com/v1/claude_code/routines/trig_…/fire"
-              className={`${FIELD} font-mono text-[12px]`}
-            />
-            <input
-              type="password"
-              autoComplete="off"
-              value={acc.token}
-              onChange={(e) => setAcc({ ...acc, token: e.target.value })}
-              placeholder="sk-ant-oat01-…"
-              className={`${FIELD} font-mono text-[12px]`}
-            />
-            <Button
-              icon="Check"
-              disabled={busy || !acc.name.trim() || !acc.url.trim() || !acc.token.trim()}
-              onClick={() =>
-                void post({ action: "account_add", ...acc }).then((ok) => ok && (setAcc({ name: "", url: "", token: "" }), setAddingAcc(false)))
-              }
-            >
-              Lưu
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {/* counts */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {(
-          [
-            ["Đang build", counts.running, "text-pf-primary-hi"],
-            ["Chờ upload .pagefly", counts.export, "text-pf-text"],
-            ["Chờ build", counts.queued, "text-pf-warn"],
-            ["Đã build", counts.done, "text-pf-success"],
-            ["Lỗi / Huỷ", counts.closed, "text-pf-danger"],
-            ["Page đã build", builtPages, "text-pf-text"],
-          ] as const
-        ).map(([label, n, cls]) => (
-          <div key={label} className="rounded-pf-md border border-pf-border bg-pf-bg-deep px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-pf-faint">{label}</div>
-            <div className={`font-display text-[22px] font-bold ${cls}`}>{n}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* what is being built, step by step */}
-      {running.map((j) => (
-        <RunningJob key={j.id} job={j} now={now} busy={busy} onCancel={() => void post({ action: "cancel", id: j.id })} />
-      ))}
-
-      {/* built in the Logan store, waiting for someone to export the pages */}
-      {waiting.map((j) => (
-        <ExportJob key={j.id} job={j} busy={busy} onDone={() => setTick((n) => n + 1)} onCancel={() => void post({ action: "cancel", id: j.id })} />
-      ))}
-
-      {/* the list */}
-      <div className="grid gap-2">
-        <div className="flex flex-wrap gap-1 rounded-xl border border-pf-border bg-pf-surface/60 p-1">
+      {/* 4. the sets, by state — each tab shows its sets the way that state needs */}
+      <div className="grid gap-3">
+        <nav aria-label="Các bộ theo trạng thái" className="flex flex-wrap items-end gap-1 border-b border-pf-border">
           {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                tab === t.id ? "bg-pf-primary text-white" : "text-pf-muted hover:text-pf-text"
+              aria-current={tab === t.id ? "page" : undefined}
+              className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] font-semibold transition-colors ${
+                tab === t.id ? "border-pf-primary text-pf-text" : "border-transparent text-pf-muted hover:text-pf-text"
               }`}
             >
               {t.label}
-              <span className={`rounded-pf-pill px-1.5 text-[11px] ${tab === t.id ? "bg-white/20" : "bg-pf-card-hi text-pf-faint"}`}>{counts[t.id]}</span>
+              <span
+                className={`rounded-pf-pill px-1.5 text-[11px] ${
+                  t.id === "closed" && counts[t.id] > 0 ? "bg-pf-danger/20 text-pf-danger" : t.id === "export" && counts[t.id] > 0 ? "bg-pf-warn/20 text-pf-warn" : "bg-pf-card-hi text-pf-muted"
+                }`}
+              >
+                {counts[t.id]}
+              </span>
+              {t.id === "done" && builtPages > 0 && <span className="text-[11px] font-normal text-pf-faint">· {builtPages} page</span>}
             </button>
           ))}
-        </div>
-        {rows.length === 0 ? (
+        </nav>
+
+        {tab === "running" && running.length > 0 ? (
+          running.map((j) => <RunningJob key={j.id} job={j} now={now} busy={busy} onCancel={() => void post({ action: "cancel", id: j.id })} />)
+        ) : tab === "export" && waiting.length > 0 ? (
+          waiting.map((j) => <ExportJob key={j.id} job={j} busy={busy} onDone={() => setTick((n) => n + 1)} onCancel={() => void post({ action: "cancel", id: j.id })} />)
+        ) : rows.length === 0 ? (
           <p className="px-1 text-[12.5px] text-pf-faint">Không có bộ nào.</p>
         ) : (
           <ul className="grid gap-1.5">
             {rows.map((j) => (
-              <JobRow key={j.id} job={j} busy={busy} onCancel={() => void post({ action: "cancel", id: j.id })} onRetry={(mode) => void post({ action: "retry", id: j.id, mode })}
-                onAwaitExport={() => void post({ action: "await_export", id: j.id })} />
+              <JobRow
+                key={j.id}
+                job={j}
+                busy={busy}
+                onCancel={() => void post({ action: "cancel", id: j.id })}
+                onRetry={(mode) => void post({ action: "retry", id: j.id, mode })}
+                onAwaitExport={() => void post({ action: "await_export", id: j.id })}
+              />
             ))}
           </ul>
         )}
