@@ -31,7 +31,7 @@ Every set is built for **one market** chosen before the concept. The mix follows
 - **Style fits that market's taste** — not a global template with a local language on top. The look, density, imagery, colour and the way it sells come from the leading brands in that country (see below). The people, places and occasions in the photos belong to that market — real to someone who lives there, never a cliché of it.
 - **Local commerce cues throughout:** currency and price format, the payment methods and instalments people there use, shipping and returns as stores there phrase them, sizes and units, the holidays and seasons they shop for.
 - **Fonts that cover the language** — check the Google Fonts subsets before choosing: Latin Extended for Turkish, Polish, Portuguese, Scandinavian; a Japanese face (e.g. Noto Sans/Serif JP, Zen Kaku Gothic, Shippori Mincho) for JP; an Arabic face (e.g. Noto Kufi Arabic, Tajawal, IBM Plex Sans Arabic) for GULF. The 2-family limit still holds — pair the local face with one Latin face at most.
-- **GULF is right-to-left:** `dir="rtl"`, layout mirrored (text start on the right, arrows and carousels reversed). Follow the pagefly-builder rules for RTL; if a piece cannot be mirrored in PageFly, choose a layout that does not need it.
+- **GULF is right-to-left:** `dir="rtl"`, layout mirrored (text start on the right, arrows and carousels reversed). Follow the PageFly guide (or the pagefly-builder rules, when the routine builds with it) for RTL; if a piece cannot be mirrored in PageFly, choose a layout that does not need it.
 - **Headlines and buttons fit the language** — German, French and Portuguese run 20–30% longer than English, Japanese and Arabic need more line height. No text baked into images.
 - **Light on mobile**, and lightest of all for IN-PK and LATAM-TR: their customers shop on mid-range phones over slow networks — no video background, motion on `transform`/`opacity` only, images within the tier 1 limits.
 
@@ -58,7 +58,7 @@ The test for every selling page (Home, Product, Sale): **a shopper from that mar
 - comparison table (us vs the usual alternative); a routine or bundle builder with a bundle price;
 - UGC / customer-photo wall; press-quote marquee; a stats row with count-up;
 - a scent, flavour or texture profile chart; a "complete the set" / frequently-bought-together block; a sticky add-to-cart bar on mobile.
-Every one of them must be buildable in PageFly (pagefly-builder rules) and do a selling job — never decoration. Name the set's distinctive sections in the `blurb`.
+Every one of them must be buildable in PageFly (the PageFly MCP's guide, or the pagefly-builder rules when the routine builds with it) and do a selling job — never decoration. Name the set's distinctive sections in the `blurb`.
 
 **Conversion built in from the first screen:**
 - Above the fold on Home and Product: the product (on a person or in use, not floating alone), the benefit headline, the price or offer, one strong CTA, and a social-proof line (stars with a count, a press name, a number of customers).
@@ -163,11 +163,11 @@ Any other section type: give it what that type needs to do its job, by the same 
 - Spacing on an 8-px scale; a clear type scale (display / headings / body / caption); body 16–18 px, line length 60–75 characters, line-height 1.5–1.7.
 - One accent colour, used deliberately; text contrast at least WCAG AA.
 - Refined dividers, eyebrow labels, numbered sections; one consistent icon set; nothing default-looking.
-- Only what PageFly can reproduce (follow the pagefly-builder rules), and the page built in the Logan store must render identically to its HTML.
+- Only what PageFly can reproduce (the PageFly MCP's guide, or the pagefly-builder rules when the routine builds with it), and the page built in the Logan store must render identically to its HTML.
 
 # Motion (required — a premium set must feel alive)
 
-Every set has a **motion system**: designed once with the look, used the same way on all 7 pages. Motion draws the eye to what sells, never decorates for its own sake. Use only the tested pagefly-builder pieces — the `behaviors(...)` pack, `animationHover`, CSS transitions — so it works the same in the PageFly editor and on the live store; never hand-written scroll JS.
+Every set has a **motion system**: designed once with the look, used the same way on all 7 pages. Motion draws the eye to what sells, never decorates for its own sake. Use only what the build method makes reliably — with the PageFly MCP its elements' animations and hovers and CSS transitions in the page's CSS; with pagefly-builder its tested pieces (the `behaviors(...)` pack, `animationHover`, CSS transitions) — so it works the same in the PageFly editor and on the live store; never hand-written scroll JS.
 
 Required on every set:
 - **Scroll reveal** (`reveal`, class `pu-rv`) on section headings, cards and images — staggered in grids and lists, short (300–700 ms), small distance (16–32 px). Never on the hero headline or the first CTA: those are visible at once.
