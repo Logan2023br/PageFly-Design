@@ -184,8 +184,8 @@ export function CollectionsTabs({
 }
 
 const TAB_LIST: { id: Tab; label: string }[] = [
-  { id: "sets", label: "Sets" },
   { id: "build", label: "Claude Build" },
+  { id: "sets", label: "Sets" },
   { id: "review", label: "Claude Review" },
   { id: "orders", label: "Orders" },
   { id: "leads", label: "Leads" },
