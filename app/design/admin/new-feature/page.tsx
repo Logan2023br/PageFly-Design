@@ -1,4 +1,5 @@
 import { AdminShell } from "@/components/admin/AdminShell";
+import { StopList } from "@/components/admin/section/StopList";
 import { adminGate } from "@/components/admin/adminGate";
 import { CrispLink, Pill } from "@/components/admin/upsell/bits";
 import { EmptyState, ExistingConversations, FunnelTiles, RunStatus, SectionTabs, pct, type Tile } from "@/components/admin/section/Section";
@@ -52,7 +53,12 @@ export default async function NffPage(props: PageProps<"/design/admin/new-featur
 
   let body: React.ReactNode;
   if (tab === "settings") {
-    body = <SettingsForm initial={cfg} help={NFF_HELP} numeric={NFF_NUMERIC} sample={composeMessage({ store_name: "Sun Coast Elements", store_domain: "sun-coast.myshopify.com" }, { ...cfg, template: "" })} />;
+    body = (
+      <div className="grid gap-4">
+        <StopList section="nff" what="gửi giới thiệu tính năng mới" />
+        <SettingsForm initial={cfg} help={NFF_HELP} numeric={NFF_NUMERIC} sample={composeMessage({ store_name: "Sun Coast Elements", store_domain: "sun-coast.myshopify.com" }, { ...cfg, template: "" })} />
+      </div>
+    );
   } else {
     const rows = await listTargets(tab, q);
     body = (

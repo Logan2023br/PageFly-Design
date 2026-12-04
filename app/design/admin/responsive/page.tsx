@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { StopList } from "@/components/admin/section/StopList";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ReportsLink } from "@/components/admin/reports/ReportsLink";
 import { adminGate } from "@/components/admin/adminGate";
@@ -150,6 +151,7 @@ export default async function UrspPage(props: PageProps<"/design/admin/responsiv
       withDeadline(composeMessage(segment, SAMPLE_STORE, { ...cfg, [key]: "" }), offerUntil(cfg));
     body = (
       <div className="grid gap-4">
+        <StopList section="ursp" what="gửi offer responsive, nhắc lại hay xin review" />
         <SlackCard token={{ from: conn?.from ?? null, hint: conn?.hint ?? null }} channel={cfg.slack_channel} onShift={tsOnShift(cfg.ts_roster)} fallback={cfg.sender_name} ids={slackIdsAsTyped(cfg.slack_ts_ids)} agreed={agreedSlack} />
         <SettingsForm
           initial={cfg}

@@ -1,4 +1,5 @@
 import { AdminShell } from "@/components/admin/AdminShell";
+import { StopList } from "@/components/admin/section/StopList";
 import { RunStatus } from "@/components/admin/section/Section";
 import { Pill } from "@/components/admin/upsell/bits";
 import { ReportsLink } from "@/components/admin/reports/ReportsLink";
@@ -189,6 +190,7 @@ export default async function UpsellAdminPage(props: PageProps<"/design/admin/up
   } else if (tab === "settings") {
     body = (
       <>
+        <StopList section="upsell" what="build 2 page và gửi tin upsell" />
         <RoutinesPanel routines={await routineViews()} approval={await approvalMode()} />
         <SettingsForm initial={maskSettings(cfg)} help={SETTING_HELP} numeric={NUMERIC_KEYS} />
       </>

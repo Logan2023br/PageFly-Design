@@ -1,4 +1,6 @@
 import "server-only";
+import { isStopped } from "@/lib/stoplist";
+import { logSaleRow } from "@/lib/saleSheet";
 import { slackAgree } from "./slack";
 
 import {
@@ -528,6 +530,7 @@ async function addTarget(n: NewTarget, cfg: UrspSettings, actor: string): Promis
   let firstAc2 = false;
   if (!skip && other) skip = { code: "other_segment", reason: `${SKIP_REASONS.other_segment} (${SEGMENTS[other.segment].label})` };
   if (!skip && campaignOver(cfg)) skip = { code: "ended", reason: SKIP_REASONS.ended };
+  if (!skip && (await isStopped("ursp", n.store_domain))) skip = { code: "stop_email", reason: SKIP_REASONS.stop_email };
   if (!skip) {
     const st = (await ac2Store(n.store_domain).catch(() => null)) as (Ac2Store & Record<string, unknown>) | null;
     facts = factsOf(st, n.facts);
@@ -1048,7 +1051,7 @@ async function sendOne(t: UrspTarget, cfg: UrspSettings, actor: string): Promise
     return;
   }
   /* the customer may have been marked since the store was found */
-  const b = await blockedBy(cfg, t.email, t.session_id);
+  const b = (await isStopped("ursp", t.store_domain)) ? { code: "stop_email", reason: SKIP_REASONS.stop_email } : await blockedBy(cfg, t.email, t.session_id);
   if (b) {
     await tx(async (c) => {
       await c.query("update ursp_targets set status = 'skipped', skip_code = $3, skip_reason = $2, updated_at = now() where id = $1", [t.id, b.reason, b.code]);
@@ -1086,6 +1089,7 @@ async function sendOne(t: UrspTarget, cfg: UrspSettings, actor: string): Promise
       );
       await logEvent(c, t.id, "sent", actor, { session_id: sid });
     });
+    await logSaleRow({ section: "ursp", store_domain: t.store_domain, ticket_link: link, email: t.email, sender: cfg.sender_name });
   } catch (err) {
     if (err instanceof ConfigMissing) {
       await p.query("update ursp_targets set status = 'approved', updated_at = now() where id = $1", [t.id]);
@@ -1205,7 +1209,9 @@ async function askReview(id: string, cfg: UrspSettings, actor: string): Promise<
   if (!t) return "Đã gửi xin review rồi (hoặc đang gửi).";
   const stage = t.done_at ? "done" : t.working_at ? "working" : "open";
   /* segments only: a 5★ app review sends them to Trustpilot, below */
-  const b = await blockedBy(cfg, t.email, t.session_id, { review: false }).catch(() => null);
+  const b = (await isStopped("ursp", t.store_domain))
+    ? { code: "stop_email", reason: SKIP_REASONS.stop_email }
+    : await blockedBy(cfg, t.email, t.session_id, { review: false }).catch(() => null);
   if (b) {
     await tx(async (c) => {
       await c.query("update ursp_targets set review_ask_status = 'skipped', updated_at = now() where id = $1", [id]);
@@ -1312,7 +1318,7 @@ async function sendFollowups(cfg: UrspSettings): Promise<{ sent: number; errors:
   for (const t of rows) {
     try {
       /* answered or handled meanwhile: no reminder */
-      if (t.replied_at || t.done_at) {
+      if (t.replied_at || t.done_at || (await isStopped("ursp", t.store_domain))) {
         await skip(t.id);
         continue;
       }

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { STOP_REASON, isStopped } from "@/lib/stoplist";
+import { logSaleRow } from "@/lib/saleSheet";
 import { getRepo } from "@/lib/db";
 import { fillTemplate, longDate, newMessageId } from "@/lib/upsell/common";
 import { UpsellError } from "@/lib/upsell/types";
@@ -345,6 +347,9 @@ export async function sendOne(id: string, actor = "system"): Promise<SendOutcome
     return "skipped" as const;
   };
 
+  /* on this upsell's Stop email list since it was written: never sent */
+  if (await isStopped("ssu", m.store_domain)) return drop(STOP_REASON);
+
   /* A care message is for a customer who has not answered: one who has, since
      it was drafted, gets a person instead — the message is dropped and the
      store goes to Cần kiểm tra. And a reminder of days left needs days left. */
@@ -427,5 +432,7 @@ export async function sendOne(id: string, actor = "system"): Promise<SendOutcome
     }
     await logEvent(c, m.store_domain, "message_sent", actor, { message_id: id, kind: m.kind, crisp_session: session, channel });
   });
+  /* the first message, the one that opens the conversation: a row on the Sale Team sheet */
+  if (m.kind === "thanks") await logSaleRow({ section: "ssu", store_domain: m.store_domain, ticket_link: ticket, email: cu.email, sender: pic });
   return "sent";
 }

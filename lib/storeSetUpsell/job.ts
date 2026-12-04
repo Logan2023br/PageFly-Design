@@ -1,5 +1,6 @@
 import "server-only";
 
+import { STOP_REASON, isStopped, stoppedSet } from "@/lib/stoplist";
 import { ConfigMissing, MixpanelBusy, ac2Store, ac2UpgradeTime, addSegment, conversationMessages, exportStoreSetSelects, reviewCheck, type Ac2Store, type MixpanelEvent } from "./clients";
 import { db, hasStoreSetDatabase, logEvent, tx } from "./db";
 import { daysLeft, draft, loadSetNames, sendOne } from "./messages";
@@ -230,6 +231,15 @@ export async function decide(cu: SsuCustomer, cfg: SsuSettings): Promise<"review
       if (cu.status !== skip.status) await logEvent(c, cu.store_domain, skip.status, "system", { reason: skip.reason });
     });
     return skip.status;
+  }
+  if (await isStopped("ssu", cu.store_domain)) {
+    if (cu.status !== "skipped" || cu.skip_reason !== STOP_REASON) {
+      await tx(async (c) => {
+        await c.query("update ssu_customers set status = 'skipped', skip_reason = $2, updated_at = now() where store_domain = $1", [cu.store_domain, STOP_REASON]);
+        await logEvent(c, cu.store_domain, "skipped", "system", { reason: STOP_REASON });
+      });
+    }
+    return "skipped";
   }
   const recent =
     !!cu.last_selected_at && Date.now() - new Date(cu.last_selected_at).getTime() <= cfg.auto_max_age_hours * 3_600_000;
@@ -474,7 +484,9 @@ async function care(cfg: SsuSettings, out: SsuJobState): Promise<void> {
     [Math.round(cfg.tracking_days), Math.round(cfg.care_gap_hours)],
   );
   const auto = cfg.care_mode === "auto";
+  const stopped = await stoppedSet("ssu");
   for (const cu of rows) {
+    if (stopped.has(cu.store_domain)) continue;
     const kind = careDue(cu, cu.kinds, cfg);
     if (!kind) continue;
     const id = await tx((c) => draft(c, cu, kind, { auto, actor: auto ? "auto" : "system", cfg }));

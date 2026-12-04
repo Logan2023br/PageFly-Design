@@ -1,5 +1,6 @@
 import "server-only";
 
+import { stoppedSet } from "@/lib/stoplist";
 import { kickSoon } from "./routines";
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
@@ -198,7 +199,9 @@ export async function listInstalls(sinceHours: number): Promise<InstallRow[]> {
       order by installed_at desc nulls last`,
     [Math.max(0, sinceHours) * 3600],
   );
-  return rows.map((r) => ({ ...r, lead_score: r.lead_score === null ? null : Number(r.lead_score) }));
+  /* a store on this upsell's Stop email list is not offered as a lead */
+  const stopped = await stoppedSet("upsell");
+  return rows.filter((r) => !stopped.has(String(r.store_domain ?? "").toLowerCase())).map((r) => ({ ...r, lead_score: r.lead_score === null ? null : Number(r.lead_score) }));
 }
 
 /* ---- leads --------------------------------------------------------------- */
@@ -212,6 +215,7 @@ export type UpsertLeadsResult = {
 export async function upsertLeads(items: unknown[], actor: Actor = "claude"): Promise<UpsertLeadsResult> {
   const cfg = await getSettings();
   const out: UpsertLeadsResult = { created: [], updated: [], skipped: [] };
+  const stopped = await stoppedSet("upsell");
 
   for (const raw of items) {
     const src = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -249,6 +253,10 @@ export async function upsertLeads(items: unknown[], actor: Actor = "claude"): Pr
       /* One lead per store. A second lead id for a domain we already hold —
          a reinstall, or the script's date-based id rolling over — would build
          and message the same merchant twice. */
+      if (stopped.has(domain)) {
+        out.skipped.push({ lead_id: leadId, reason: "store is on the Stop email list" });
+        return;
+      }
       const clash = await c.query<{ lead_id: string }>("select lead_id from upsell_leads where store_domain = $1", [domain]);
       if (clash.rows[0]) {
         out.skipped.push({ lead_id: leadId, reason: `store already has lead ${clash.rows[0].lead_id}` });
@@ -415,10 +423,10 @@ export async function buildQueue(statuses: LeadStatus[], limit: number): Promise
   const p = await db();
   const { rows } = await p.query(
     `${LEAD_SELECT}
-      where l."group" = 'test' and l.status = any($1::text[])
+      where l."group" = 'test' and l.status = any($1::text[]) and not (l.store_domain = any($3::text[]))
       order by (l.priority = 'high') desc, l.lead_score desc nulls last, l.created_at asc
       limit $2`,
-    [statuses, Math.max(1, Math.min(50, Math.round(limit)))],
+    [statuses, Math.max(1, Math.min(50, Math.round(limit))), [...(await stoppedSet("upsell"))]],
   );
   return rows.map(shapeLead);
 }

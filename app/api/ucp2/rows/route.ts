@@ -1,4 +1,5 @@
 import { fail, json, requireSystemKey } from "@/lib/upsell/api";
+import { stoppedSet } from "@/lib/stoplist";
 import { UpsellError } from "@/lib/upsell/types";
 import { readAdminSection } from "@/lib/session";
 import { importRows, pullRows, ucp2Pause } from "@/lib/ucp2/core";
@@ -56,7 +57,13 @@ export async function GET(req: Request) {
   if (denied) return denied;
   try {
     /* `paused`: the sending flow sends no invite while true (see /api/ucp2/pause) */
-    return json({ ok: true, paused: !!(await ucp2Pause()), ...(await pullRows(new URL(req.url).searchParams.get("since"))) });
+    /* `stopped`: the stores on Stop email — the sending flow sends them nothing */
+    return json({
+      ok: true,
+      paused: !!(await ucp2Pause()),
+      stopped: [...(await stoppedSet("ucp2"))],
+      ...(await pullRows(new URL(req.url).searchParams.get("since"))),
+    });
   } catch (err) {
     return fail(err);
   }

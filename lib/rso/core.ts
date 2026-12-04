@@ -1,4 +1,6 @@
 import "server-only";
+import { STOP_REASON, stoppedSet } from "@/lib/stoplist";
+import { logSaleRow } from "@/lib/saleSheet";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { purposeKey } from "@/lib/session";
 
@@ -309,6 +311,7 @@ export async function scan(cfg: RsoSettings): Promise<ScanResult> {
     [cfg.cooldown_days],
   );
   const busy = new Set(known.map((r) => r.store_domain));
+  for (const d of await stoppedSet("rso")) busy.add(d);
   const fresh = rows
     .filter((i) => !i.goneAt && !i.outcome && i.paid !== false && !busy.has(i.shopDomain) && (!i.assignee || i.assignee === cfg.ac2_assignee))
     .map((i) => {
@@ -436,9 +439,22 @@ async function sendOnce(): Promise<SendResult> {
     `select * from rso_targets where status = 'approved' or review_status = 'approved' or reminder_status = 'approved' order by updated_at limit 20`,
   );
   const sender = rows.length ? await crispSender(cfg.sender_name, "") : null;
+  const stopped = rows.length ? await stoppedSet("rso") : new Set<string>();
   for (const t of rows) {
     const kind: Kind = t.status === "approved" ? "notify" : t.review_status === "approved" ? "review" : "reminder";
     const review = kind === "review";
+    if (stopped.has(t.store_domain)) {
+      await pool.query(
+        kind === "review"
+          ? `update rso_targets set review_status = 'skipped', review_error = $2, updated_at = now() where id = $1`
+          : kind === "reminder"
+            ? `update rso_targets set reminder_status = 'skipped', reminder_error = $2, updated_at = now() where id = $1`
+            : `update rso_targets set status = 'skipped', skip_code = 'stop_email', skip_reason = $2, updated_at = now() where id = $1`,
+        [t.id, STOP_REASON],
+      );
+      await logEvent(pool, t.id, "stopped", "system", { reason: STOP_REASON, kind });
+      continue;
+    }
     const text = (kind === "review" ? t.review_message : kind === "reminder" ? t.reminder_message : t.message) ?? "";
     try {
       if (!text.trim()) throw new Error("Tin nhắn trống");
@@ -457,7 +473,9 @@ async function sendOnce(): Promise<SendResult> {
         continue;
       }
       const note = sentNote(t, kind, cfg);
+      let link = t.ticket_link;
       if (sid) {
+        if (sid !== t.session_id) link = ticketLink(await connection("crisp_website_id"), sid);
         await sendInConversation(sid, text, sender!);
         await sendNote(sid, note);
         await resolveConversation(sid).catch(() => undefined);
@@ -472,6 +490,7 @@ async function sendOnce(): Promise<SendResult> {
           note,
         });
         sid = created.session_id;
+        link = created.ticket_link;
         await pool.query("update rso_targets set session_id = $2, ticket_link = $3 where id = $1", [t.id, sid, created.ticket_link]);
       } else throw new Error("Không có hội thoại Crisp hay email để gửi");
 
@@ -495,6 +514,7 @@ async function sendOnce(): Promise<SendResult> {
           [t.id],
         );
         await radarRecord(t.store_domain, { outcome: "emailed", note: `Radar Sold Out: đã báo hết hàng ${productNames(t.pages).join(", ")}` }, cfg);
+        await logSaleRow({ section: "rso", store_domain: t.store_domain, ticket_link: link, email: t.email, sender: cfg.sender_name });
       }
       await logEvent(pool, t.id, kind === "review" ? "review_sent" : kind === "reminder" ? "reminder_sent" : "sent", "system");
       out.sent++;

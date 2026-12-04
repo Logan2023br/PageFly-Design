@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { StopList } from "@/components/admin/section/StopList";
 import { ReportsLink } from "@/components/admin/reports/ReportsLink";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { FunnelTiles, HowItWorks, RunStatus, type Tile } from "@/components/admin/section/Section";
@@ -140,6 +141,8 @@ export default async function Ucp2Page(props: PageProps<"/design/admin/collectio
 
         <RowsTable list={list} pageHref={(p) => qs({ page: String(p) })} />
 
+        <StopList section="ucp2" what="gửi lời mời từ sheet (n8n cần bỏ qua các store này — danh sách có trong GET /api/ucp2/rows, trường stopped)" />
+
         <HowItWorks title="Cách hoạt động · kết nối sheet qua n8n và link theo dõi click">
             <p>
               <strong className="text-pf-text">1. Row mới → PageFly Design.</strong> Khi flow thêm row vào tab User Testing, gửi row đó (hoặc cả tab) tới{" "}
@@ -148,7 +151,7 @@ export default async function Ucp2Page(props: PageProps<"/design/admin/collectio
             </p>
             <p>
               <strong className="text-pf-text">2. Trạng thái → sheet.</strong> Định kỳ gọi <code>GET /api/ucp2/rows?since=…</code>, rồi Google Sheets “Update
-              row” khớp cột <code>Ticket</code>, ghi các cột: {SHEET_COLUMNS.join(", ")}.
+              row” khớp cột <code>Ticket</code>, ghi các cột: {SHEET_COLUMNS.join(", ")}. Kết quả cũng có <code>stopped</code>: các store trong Stop email — flow gửi phải bỏ qua những store này.
             </p>
             <p>
               <strong className="text-pf-text">3. Link trong tin nhắn.</strong> Dùng <code>https://pagefly-design.pagefly.io/go/{"{Code Store}"}</code> — click

@@ -1,4 +1,5 @@
 import { AdminShell } from "@/components/admin/AdminShell";
+import { StopList } from "@/components/admin/section/StopList";
 import { ReportsLink } from "@/components/admin/reports/ReportsLink";
 import { adminGate } from "@/components/admin/adminGate";
 import { FilterBar, Pager, SelectionFeed, TabNav } from "@/components/admin/collections/storeSetUpsell/Chrome";
@@ -174,6 +175,8 @@ export default async function StoreSetUpsellPage(props: PageProps<"/design/admin
     }
   } else if (tab === "settings") {
     body = (
+      <div className="grid gap-4">
+      <StopList section="ssu" what="gửi tin upsell bộ collection pages" />
       <SettingsPanel
         initial={cfg}
         help={SSU_HELP}
@@ -183,6 +186,7 @@ export default async function StoreSetUpsellPage(props: PageProps<"/design/admin
           await Promise.all(SAMPLE_KINDS.map(async (k) => [k, await sampleMessage(k, cfg)] as const)),
         )}
       />
+      </div>
     );
   } else {
     const r = await listCustomers(tab, f);

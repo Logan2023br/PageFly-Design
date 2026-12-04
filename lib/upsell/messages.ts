@@ -1,8 +1,10 @@
 import "server-only";
 
+import { STOP_REASON, stoppedSet } from "@/lib/stoplist";
+import { logSaleRow } from "@/lib/saleSheet";
 import { db, tx } from "./db";
 import { designUrl, newMessageId, recordEvent, recordStatus, ttlDays, isoOrNull, type Actor } from "./common";
-import { lockLead, updateLead } from "./leads";
+import { getLead, lockLead, updateLead } from "./leads";
 import { notifySlack } from "./notify";
 import { READY_SQL, kickSoon } from "./routines";
 import { getSettings, sendPause } from "./settings";
@@ -100,6 +102,16 @@ export type OutgoingMessage = Pick<MessageRow, "id" | "lead_id" | "kind" | "cont
     same message twice. `waiting` counts the rest, for the run's summary. */
 export async function approvedForSending(opts: { claim?: boolean } = {}): Promise<{ messages: OutgoingMessage[]; waiting?: number }> {
   const p = await db();
+  /* Stop email: what is approved or waiting for a store on the list never goes */
+  const stopped = [...(await stoppedSet("upsell"))];
+  if (stopped.length) {
+    await p.query(
+      `update upsell_messages m set status = 'rejected', error = $1
+         from upsell_leads l
+        where l.lead_id = m.lead_id and m.status in ('approved', 'pending_review') and l.store_domain = any($2::text[])`,
+      [STOP_REASON, stopped],
+    );
+  }
   /* Tạm dừng gửi: nothing goes out; what is approved waits, counted. */
   if (await sendPause()) {
     const w = await p.query<{ n: number }>("select count(*)::int as n from upsell_messages where status = 'approved'");
@@ -188,6 +200,11 @@ export async function reportResult(id: string, body: ResultBody, actor: Actor = 
   const out = await recordResult(id, body, actor);
   /* A new failure is something to act on: Slack, within its 15-minute window. */
   if (out.changed && out.message.status === "failed") void notifySlack("failed").catch(() => undefined);
+  /* the first message, the one that opens the conversation: a row on the Sale Team sheet */
+  if (out.changed && out.message.status === "sent" && out.message.kind === "initial") {
+    const l = await getLead(out.message.lead_id).catch(() => null);
+    if (l) await logSaleRow({ section: "upsell", store_domain: l.store_domain, ticket_link: l.ticket_link ?? null, email: l.email ?? null, sender: l.pic ?? null });
+  }
   return out;
 }
 

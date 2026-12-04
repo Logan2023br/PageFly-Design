@@ -1,5 +1,7 @@
 import "server-only";
 
+import { STOP_REASON, stoppedSet } from "@/lib/stoplist";
+import { logSaleRow } from "@/lib/saleSheet";
 import {
   conversationMessages,
   crispSender,
@@ -71,7 +73,9 @@ export async function collect(): Promise<number> {
       order by u.done_at`,
   ).catch(() => ({ rows: [] }));
   let added = 0;
+  const stopped = await stoppedSet("nff");
   for (const r of rows) {
+    if (stopped.has(r.store_domain)) continue;
     const ins = await p.query<{ id: string }>(
       `insert into nff_targets (store_domain, store_name, email, session_id, ticket_link, ursp_id, ursp_stage, status, message)
        values ($1, $2, $3, $4, $5, $6, $7, 'pending', $8) on conflict (store_domain) do nothing returning id`,
@@ -117,7 +121,13 @@ export async function runSend(): Promise<SendResult> {
   const { rows } = await p.query<NffTarget>(`select * from nff_targets where status = 'approved' order by updated_at limit 20`);
   if (!rows.length) return out;
   const sender = await crispSender(cfg.sender_name, cfg.sender_avatar);
+  const stopped = await stoppedSet("nff");
   for (const t of rows) {
+    if (stopped.has(t.store_domain)) {
+      await p.query(`update nff_targets set status = 'skipped', error = $2, updated_at = now() where id = $1`, [t.id, STOP_REASON]);
+      await logEvent(t.id, "stopped", "system", { reason: STOP_REASON });
+      continue;
+    }
     try {
       if (!t.message?.trim()) throw new Error("Tin nhắn trống");
       if (!t.email) throw new Error("Không có email để mở hội thoại mới");
@@ -141,6 +151,7 @@ export async function runSend(): Promise<SendResult> {
       ]);
       await p.query(`update nff_targets set status = 'sent', sent_at = now(), error = null, updated_at = now() where id = $1`, [t.id]);
       await logEvent(t.id, "sent", t.approved_by ?? "system");
+      await logSaleRow({ section: "nff", store_domain: t.store_domain, ticket_link: created.ticket_link, email: t.email, sender: cfg.sender_name });
       out.sent++;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { StopList } from "@/components/admin/section/StopList";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { adminGate } from "@/components/admin/adminGate";
 import { CrispLink, Pill } from "@/components/admin/upsell/bits";
@@ -89,7 +90,12 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
       </div>
     );
   } else if (tab === "settings") {
-    body = <SettingsForm initial={cfg} help={RSO_HELP} numeric={RSO_NUMERIC} />;
+    body = (
+      <div className="grid gap-4">
+        <StopList section="rso" what="báo hết hàng, nhắc lại hay xin review" />
+        <SettingsForm initial={cfg} help={RSO_HELP} numeric={RSO_NUMERIC} />
+      </div>
+    );
   } else {
     const rows = await listTargets(tab, q);
     body =

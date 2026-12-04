@@ -38,6 +38,7 @@ export const SKIP_REASONS = {
   reviewed: "Khách đã review app 5★ trên Crisp",
   ended: "Chương trình đã kết thúc",
   admin: "Admin bỏ qua",
+  stop_email: "Stop email — store nằm trong danh sách dừng gửi",
 } as const;
 export type SkipCode = keyof typeof SKIP_REASONS;
 
