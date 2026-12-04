@@ -7,12 +7,13 @@ import { fail, failFrom, buildGuardOrKey } from "../../shared";
 /* ==========================================================================
    PUT /api/admin/collection-pages/claude-build/export?job=<id>
 
-   The admin's half of a build: the routine built the set's pages in the
-   Logan store (job status "export"); someone exported them from the PageFly
-   editor and drops the file here — one page's export or "All Pages". Each
-   page's JSON becomes that page's .pagefly in the set. When every page the
-   routine built has one, the build is done. The body is the file itself.
-   Admin only. A done build takes a new export too (a page fixed by hand).
+   The last step of a build: the routine built the set's pages in the Logan
+   store (job status "export"), exports them with the PageFly MCP and uploads
+   the file here with its key — or an admin drops an export from the PageFly
+   editor. One page's export or "All Pages". Each page's JSON becomes that
+   page's .pagefly in the set. When every page the routine built has one, the
+   build is done. The body is the file itself. A done build takes a new
+   export from an admin only (a page fixed by hand).
    ========================================================================== */
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ const MAX_BYTES = 25 * 1024 * 1024;
 export async function PUT(request: Request) {
   const who = await buildGuardOrKey(request);
   if (who instanceof Response) return who;
-  if (who !== "admin") return fail("The export is uploaded from the admin panel.", 403);
+
   const params = new URL(request.url).searchParams;
   const jobId = params.get("job") ?? "";
   const fileName = params.get("name") ?? undefined;
@@ -30,6 +31,8 @@ export async function PUT(request: Request) {
     const job = await jobOf(jobId);
     if (!job || (job.status !== "export" && job.status !== "done") || !job.setId || job.loganPages.length === 0)
       return fail("This build is not waiting for an export.", 409);
+    /* the routine uploads its own export, once it reported the pages built; a finished set is the admin's */
+    if (who !== "admin" && job.status !== "export") return fail("This build is done; a new export is uploaded from the admin panel.", 403);
     const repo = getRepo();
     const set = await repo.getCollectionSet(job.setId);
     if (!set) return fail("The build's set no longer exists.", 404);
