@@ -62,6 +62,8 @@ export function ClaudeBuild() {
   const [criteria, setCriteria] = useState("");
   const [editToken, setEditToken] = useState(false);
   const [token, setToken] = useState("");
+  const [addingAcc, setAddingAcc] = useState(false);
+  const [acc, setAcc] = useState({ name: "", url: "", token: "" });
   const [tick, setTick] = useState(0);
 
   const active = Boolean(data?.jobs.some((j) => j.status === "running" || j.status === "queued"));
@@ -257,6 +259,82 @@ export function ClaudeBuild() {
           </div>
         </div>
       )}
+
+      {/* the Claude accounts the routine is set up in — one press switches */}
+      <div className="grid gap-2 rounded-pf-md border border-pf-border bg-pf-bg-deep p-3">
+        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          <span className="font-semibold text-pf-text">Tài khoản Claude:</span>
+          {data.trigger.accounts.map((a) => (
+            <span
+              key={a.id}
+              className={`inline-flex items-center gap-1.5 rounded-pf-pill border px-2.5 py-1 ${
+                a.active ? "border-pf-primary-hi bg-pf-primary/15 text-pf-text" : "border-pf-border text-pf-muted"
+              }`}
+            >
+              <span className={`size-1.5 rounded-full ${a.active ? "bg-pf-success" : a.ready ? "bg-pf-faint" : "bg-pf-warn"}`} aria-hidden />
+              <span className="font-semibold">{a.name}</span>
+              {a.tokenEnd && <span className="text-pf-faint">…{a.tokenEnd}</span>}
+              {a.active ? (
+                <span className="text-pf-success">đang dùng</span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy || !a.ready}
+                  onClick={() => void post({ action: "account_use", accountId: a.id })}
+                  className="font-semibold text-pf-primary-hi hover:underline disabled:opacity-50"
+                >
+                  Dùng tài khoản này
+                </button>
+              )}
+              {a.id !== "main" && !a.active && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  title="Xoá tài khoản"
+                  onClick={() => window.confirm(`Xoá "${a.name}" khỏi danh sách?`) && void post({ action: "account_remove", accountId: a.id })}
+                  className="text-pf-faint hover:text-pf-danger"
+                >
+                  ✕
+                </button>
+              )}
+            </span>
+          ))}
+          <button type="button" onClick={() => setAddingAcc(!addingAcc)} className="font-semibold text-pf-body hover:text-pf-text">
+            + Thêm tài khoản
+          </button>
+        </div>
+        <p className="text-[11.5px] text-pf-faint">
+          Tài khoản đang dùng hết lượt? Bấm “Dùng tài khoản này” ở tài khoản khác: các bộ đang chờ được giao ngay cho nó; bộ đang dở thì bấm “Tiếp tục” ở bộ đó. Cách dựng routine ở tài khoản mới: scripts/claude-build/SETUP-ACCOUNT.md.
+        </p>
+        {addingAcc && (
+          <div className="grid gap-2 sm:grid-cols-[180px_1fr_1fr_auto] sm:items-start">
+            <input value={acc.name} onChange={(e) => setAcc({ ...acc, name: e.target.value })} placeholder="Tên (vd: Tài khoản Tú)" className={`${FIELD} text-[12.5px]`} />
+            <input
+              value={acc.url}
+              onChange={(e) => setAcc({ ...acc, url: e.target.value })}
+              placeholder="https://api.anthropic.com/v1/claude_code/routines/trig_…/fire"
+              className={`${FIELD} font-mono text-[12px]`}
+            />
+            <input
+              type="password"
+              autoComplete="off"
+              value={acc.token}
+              onChange={(e) => setAcc({ ...acc, token: e.target.value })}
+              placeholder="sk-ant-oat01-…"
+              className={`${FIELD} font-mono text-[12px]`}
+            />
+            <Button
+              icon="Check"
+              disabled={busy || !acc.name.trim() || !acc.url.trim() || !acc.token.trim()}
+              onClick={() =>
+                void post({ action: "account_add", ...acc }).then((ok) => ok && (setAcc({ name: "", url: "", token: "" }), setAddingAcc(false)))
+              }
+            >
+              Lưu
+            </Button>
+          </div>
+        )}
+      </div>
 
       {/* counts */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">

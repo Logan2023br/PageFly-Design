@@ -22,7 +22,7 @@ import { databaseUrl } from "@/lib/db";
    POSTGRES ONLY, its own small pool, like Claude Review and Upsell.
    ========================================================================== */
 
-import { BUILD_STEPS, isBuildStep, type BuildJob, type BuildJobStatus, type BuildStepKey, type BuildTrigger, type LoganPage, type BuildResume } from "./claudeBuildShared";
+import { type TriggerAccountView, BUILD_STEPS, isBuildStep, type BuildJob, type BuildJobStatus, type BuildStepKey, type BuildTrigger, type LoganPage, type BuildResume } from "./claudeBuildShared";
 
 export { BUILD_STEPS, isBuildStep };
 export type { BuildJob, BuildJobStatus, BuildStepKey, BuildTrigger, LoganPage };
@@ -139,7 +139,7 @@ export async function listJobs(limit = 300): Promise<BuildJob[]> {
   return rows.map(toJob);
 }
 
-type SettingKey = "criteria" | "trigger" | "trigger_token";
+type SettingKey = "criteria" | "trigger" | "trigger_token" | "trigger_accounts" | "trigger_active";
 
 export async function readSetting(key: "criteria" | "trigger"): Promise<string | null> {
   return rawSetting(key);
@@ -165,14 +165,21 @@ export async function readTrigger(): Promise<BuildTrigger> {
   const t = raw ? (JSON.parse(raw) as { at?: string; result?: string; session?: string | null }) : {};
   /* Only a claude.ai session link is shown as a link. */
   const session = t.session && /^https:\/\/claude\.ai\//.test(t.session) ? t.session : null;
-  const { token, from } = await triggerToken();
+  const { token, from } = await mainToken();
+  const extra = await extraAccounts();
+  const active = await activeAccount();
+  const accounts: TriggerAccountView[] = [
+    { id: MAIN, name: "Tài khoản chính", active: active.id === MAIN, ready: Boolean(token), tokenEnd: token ? token.slice(-4) : null, routine: routineId(MAIN_URL()) },
+    ...extra.map((a) => ({ id: a.id, name: a.name, active: active.id === a.id, ready: true, tokenEnd: a.token.slice(-4), routine: routineId(a.url) })),
+  ];
   return {
-    configured: Boolean(triggerUrl() && token),
+    configured: Boolean(active.url && active.token),
     lastFiredAt: t.at ?? null,
     lastResult: t.result ?? null,
     session,
     tokenFrom: from,
     tokenEnd: token ? token.slice(-4) : null,
+    accounts,
   };
 }
 
@@ -483,14 +490,76 @@ export async function failJob(id: string, error: string): Promise<void> {
    the token (CLAUDE_BUILD_TRIGGER_TOKEN, or the panel's) is the secret — so
    it is kept here; CLAUDE_BUILD_TRIGGER_URL overrides it. */
 const TRIGGER_URL = "https://api.anthropic.com/v1/claude_code/routines/trig_013EEF61JVUgQdM3WfY5iYBz/fire";
-const triggerUrl = () => process.env.CLAUDE_BUILD_TRIGGER_URL || TRIGGER_URL;
+const MAIN_URL = () => process.env.CLAUDE_BUILD_TRIGGER_URL || TRIGGER_URL;
 
-/** The trigger's token: the VPS env first, else the one pasted in the panel. */
-async function triggerToken(): Promise<{ token: string | null; from: "env" | "panel" | null }> {
+/** The main account's token: the VPS env first, else the one pasted in the panel. */
+async function mainToken(): Promise<{ token: string | null; from: "env" | "panel" | null }> {
   const env = process.env.CLAUDE_BUILD_TRIGGER_TOKEN?.trim();
   if (env) return { token: env, from: "env" };
   const saved = await rawSetting("trigger_token");
   return saved ? { token: saved, from: "panel" } : { token: null, from: null };
+}
+
+/* ---- more Claude accounts ------------------------------------------------------
+   The same routine, set up in another Claude account (when this one runs out
+   of usage): its own trigger URL and token, saved here. One of them — or the
+   main account above — is the ACTIVE one, the one "Start build" and every
+   fire calls; switching is one press in the panel. Tokens are never sent
+   back to a browser, only their last 4 characters. */
+const MAIN = "main";
+export const TRIGGER_URL_RE = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/trig_[A-Za-z0-9]{10,60}\/fire$/;
+type TriggerAccount = { id: string; name: string; url: string; token: string; addedAt: string };
+
+const routineId = (url: string) => /routines\/(trig_[A-Za-z0-9]+)/.exec(url)?.[1] ?? null;
+
+async function extraAccounts(): Promise<TriggerAccount[]> {
+  const raw = await rawSetting("trigger_accounts");
+  try {
+    return raw ? (JSON.parse(raw) as TriggerAccount[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The account every fire uses: the one picked in the panel, else the main one. */
+async function activeAccount(): Promise<{ id: string; name: string; url: string; token: string | null }> {
+  const id = (await rawSetting("trigger_active")) ?? MAIN;
+  if (id !== MAIN) {
+    const a = (await extraAccounts()).find((x) => x.id === id);
+    if (a) return a;
+  }
+  return { id: MAIN, name: "Tài khoản chính", url: MAIN_URL(), token: (await mainToken()).token };
+}
+
+export async function addTriggerAccount(name: string, url: string, token: string): Promise<void> {
+  const n = name.trim().slice(0, 60);
+  const u = url.trim();
+  const t = token.trim();
+  if (!n) throw new ClaudeBuildFailure("Đặt tên cho tài khoản.");
+  if (!TRIGGER_URL_RE.test(u)) throw new ClaudeBuildFailure("URL phải có dạng https://api.anthropic.com/v1/claude_code/routines/trig_…/fire");
+  if (!TRIGGER_TOKEN_RE.test(t)) throw new ClaudeBuildFailure("Token phải có dạng sk-ant-oat01-…");
+  const list = await extraAccounts();
+  if (list.length >= 10) throw new ClaudeBuildFailure("Tối đa 10 tài khoản.");
+  const same = list.find((a) => a.url === u);
+  const next = same
+    ? list.map((a) => (a.url === u ? { ...a, name: n, token: t } : a))
+    : [...list, { id: `acc_${Date.now().toString(36)}`, name: n, url: u, token: t, addedAt: new Date().toISOString() }];
+  await writeSetting("trigger_accounts", JSON.stringify(next));
+}
+
+export async function removeTriggerAccount(id: string): Promise<void> {
+  if (id === MAIN) throw new ClaudeBuildFailure("Tài khoản chính không xoá ở đây.");
+  await writeSetting("trigger_accounts", JSON.stringify((await extraAccounts()).filter((a) => a.id !== id)));
+  if ((await rawSetting("trigger_active")) === id) await writeSetting("trigger_active", MAIN);
+}
+
+/** One press: from now on every fire goes to this account — and the queue is handed to it at once. */
+export async function switchTriggerAccount(id: string): Promise<void> {
+  if (id !== MAIN && !(await extraAccounts()).some((a) => a.id === id)) throw new ClaudeBuildFailure("Không có tài khoản này.", 404);
+  await writeSetting("trigger_active", id);
+  const p = await ready();
+  const { rows } = await p.query(`select count(*)::int as n from claude_build_jobs where status = 'queued'`);
+  if (rows[0].n > 0) await fireTrigger("switched account", true);
 }
 
 /**
@@ -511,7 +580,8 @@ async function triggerToken(): Promise<{ token: string | null; from: "env" | "pa
 const MAX_SESSIONS = 3;
 
 export async function fireTrigger(reason: string, force = false): Promise<void> {
-  const { token } = await triggerToken();
+  const account = await activeAccount();
+  const token = account.token;
   if (!token) {
     await writeSetting("trigger", JSON.stringify({ at: new Date().toISOString(), result: "Chưa cấu hình API trigger — chờ lịch chạy của routine" }));
     return;
@@ -532,7 +602,7 @@ export async function fireTrigger(reason: string, force = false): Promise<void> 
   let result: string;
   let session: string | null = null;
   try {
-    const res = await fetch(triggerUrl(), {
+    const res = await fetch(account.url, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -546,9 +616,9 @@ export async function fireTrigger(reason: string, force = false): Promise<void> 
     const body = (await res.json().catch(() => null)) as { claude_code_session_url?: string; error?: { message?: string } } | null;
     if (res.ok) {
       session = body?.claude_code_session_url ?? null;
-      result = "Đã gọi routine";
+      result = `Đã gọi routine (${account.name})`;
     } else {
-      result = `Routine từ chối (${res.status}${body?.error?.message ? `: ${body.error.message.slice(0, 120)}` : ""})`;
+      result = `Routine ${account.name} từ chối (${res.status}${body?.error?.message ? `: ${body.error.message.slice(0, 120)}` : ""})`;
       console.error("[claude-build] trigger", res.status, body);
     }
   } catch (err) {

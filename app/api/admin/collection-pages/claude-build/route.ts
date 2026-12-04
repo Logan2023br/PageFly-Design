@@ -17,6 +17,9 @@ import {
   markBuilt,
   readSetting,
   readTrigger,
+  addTriggerAccount,
+  switchTriggerAccount,
+  removeTriggerAccount,
   reportStep,
   retryJob,
   saveCriteria,
@@ -83,6 +86,9 @@ const adminBody = z.discriminatedUnion("action", [
   z.object({ action: z.literal("criteria"), text: z.string().max(50_000) }),
   z.object({ action: z.literal("fire") }),
   z.object({ action: z.literal("token"), token: z.string().max(400) }),
+  z.object({ action: z.literal("account_add"), name: z.string().max(60), url: z.string().max(300), token: z.string().max(400) }),
+  z.object({ action: z.literal("account_use"), accountId: z.string().max(60) }),
+  z.object({ action: z.literal("account_remove"), accountId: z.string().max(60) }),
 ]);
 
 const scriptBody = z.discriminatedUnion("action", [
@@ -142,6 +148,9 @@ export async function POST(request: Request) {
       }
       else if (b.action === "criteria") await saveCriteria(b.text);
       else if (b.action === "token") await saveTriggerToken(b.token);
+      else if (b.action === "account_add") await addTriggerAccount(b.name, b.url, b.token);
+      else if (b.action === "account_use") await switchTriggerAccount(b.accountId);
+      else if (b.action === "account_remove") await removeTriggerAccount(b.accountId);
       else await fireTrigger("by hand", true);
       return Response.json({ ok: true }, nocache);
     }

@@ -81,5 +81,9 @@ export type BuildTrigger = {
   tokenFrom: "env" | "panel" | null;
   /** The token's last 4 characters, never more. */
   tokenEnd: string | null;
+  /** Every Claude account the routine is set up in; `active` is the one fired. */
+  accounts: TriggerAccountView[];
 };
+
+export type TriggerAccountView = { id: string; name: string; active: boolean; ready: boolean; tokenEnd: string | null; routine: string | null };
 

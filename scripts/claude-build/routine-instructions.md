@@ -15,6 +15,8 @@ API="$PFD/api/admin/collection-pages/claude-build"
 ```
 If `PFD_API_KEY` is missing, stop and report it. Never print it.
 
+**Skills.** Where these instructions name the `review-collection-pages` skill, use it if it is attached to the routine; if it is not (a routine set up in another Claude account), read it from this repository instead — `scripts/claude-build/skills/review-collection-pages/SKILL.md` and the files beside it — and follow it the same way. With BUILD METHOD `builder`, the `pagefly-builder` skill is likewise in `skills/pagefly-builder/` when it is not attached.
+
 ## The loop
 
 Repeat until `claim` returns `"job": null`, then end with the summary:
