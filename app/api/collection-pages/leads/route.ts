@@ -5,6 +5,7 @@ import { newId } from "@/lib/collectionPagesServer";
 import { getRepo } from "@/lib/db";
 import { countryOf } from "@/lib/geo";
 import { normalizeDomain } from "@/lib/storeForm";
+import { turnstileOk } from "@/lib/turnstile";
 
 /* ==========================================================================
    POST /api/collection-pages/leads — the download form on a free set.
@@ -32,6 +33,9 @@ import { normalizeDomain } from "@/lib/storeForm";
        an hour in all, so a script with many addresses still cannot flood it;
      - the same store + email + set + page again within a day is answered
        ok but not stored twice.
+     - a Cloudflare Turnstile token (lib/turnstile.ts), once
+       TURNSTILE_SECRET_KEY is set: a script with many addresses and made-up
+       emails cannot mint one, so the 300 is no longer its budget.
    Proof of owning the store (Shopify sign-in) would stop fake domains too,
    but would also stop the merchants the form is for; not done on purpose.
    ========================================================================== */
@@ -44,6 +48,7 @@ const schema = z.object({
   domain: z.string().trim().min(1, "Enter your store domain.").max(200),
   email: z.string().trim().max(200).email("That email does not look right."),
   visitorId: z.string().min(8).max(64).nullable().optional(),
+  turnstile: z.string().max(4096).nullable().optional(),
 });
 
 /* A public form, so a person's pace is allowed and a loop is not: a few
@@ -105,6 +110,12 @@ export async function POST(request: Request) {
   if (parsed.data.page && !page) {
     return Response.json({ ok: false, error: "That page is no longer in the set." }, { status: 404 });
   }
+
+  if (!(await turnstileOk(parsed.data.turnstile, clientIp(request))))
+    return Response.json(
+      { ok: false, error: "We could not confirm you are not a bot — please try again." },
+      { status: 403 },
+    );
 
   const email = parsed.data.email.toLowerCase();
   /* the same person asking for the same file again: fine, already kept */

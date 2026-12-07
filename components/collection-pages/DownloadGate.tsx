@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { analyticsVisitorId, EV, track } from "@/lib/analytics";
 import { pagesLabel, type PublicCollectionSet } from "@/lib/collectionPages";
 import type { ShowcasePage } from "@/lib/showcasePages";
 import { InstallPageFlyButton } from "../pagefly/InstallPageFly";
+import { Turnstile, TURNSTILE_SITE_KEY } from "./Turnstile";
 import { Icon } from "../ui";
 
 /* ==========================================================================
@@ -57,6 +58,10 @@ export function DownloadGate({
   const [email, setEmail] = useState(() => remembered().email);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /* the Turnstile token, in a ref so a submit already waiting sees it land */
+  const token = useRef<string | null>(null);
+  const turnstileFailed = useRef(false);
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   const href = page ? page.file : set.download;
   const filename = page ? `${set.id}-${page.slug}.pagefly` : `${set.id}.pagefly`;
@@ -87,6 +92,10 @@ export function DownloadGate({
       setError(reason);
       track(EV.cpLeadFailed, { set: set.id, reason: reason.slice(0, 120) });
     };
+    /* the check runs as the form opens; a quick press waits for it, a little */
+    for (let i = 0; TURNSTILE_SITE_KEY && !token.current && !turnstileFailed.current && i < 40; i++)
+      await new Promise((r) => setTimeout(r, 200));
+    const sent = token.current;
     try {
       const res = await fetch("/api/collection-pages/leads", {
         method: "POST",
@@ -97,6 +106,7 @@ export function DownloadGate({
           domain,
           email,
           visitorId: analyticsVisitorId(),
+          turnstile: sent,
         }),
       });
       const body = (await res.json().catch(() => null)) as { ok: boolean; error?: string } | null;
@@ -112,6 +122,8 @@ export function DownloadGate({
     } catch {
       fail("No connection — please try again.");
     }
+    /* a token is good once: whatever happened, the next press needs a new one */
+    if (sent) setTurnstileReset((n) => n + 1);
     setSending(false);
   };
 
@@ -200,6 +212,11 @@ export function DownloadGate({
                   className={FIELD}
                 />
               </label>
+              <Turnstile
+                resetKey={turnstileReset}
+                onToken={(t) => (token.current = t)}
+                onFail={() => (turnstileFailed.current = true)}
+              />
               {error && (
                 <p role="alert" className="text-[13px] text-pf-danger">
                   {error}
