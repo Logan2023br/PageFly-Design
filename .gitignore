@@ -60,3 +60,7 @@ lerna-debug.log*
 # python
 __pycache__/
 *.pyc
+
+# BPU ops working files
+replies_to_classify.json
+intents.json
