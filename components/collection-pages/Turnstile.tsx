@@ -51,9 +51,12 @@ function loadTurnstile(): Promise<TurnstileApi> {
 export function Turnstile({
   onToken,
   onFail,
+  onInteractive,
   resetKey,
 }: {
   onToken: (token: string | null) => void;
+  /** Cloudflare wants a click: the box is showing, and no token comes until it is ticked */
+  onInteractive: () => void;
   /** the widget could not load or run (blocked script, bad key): the form goes on without it */
   onFail: () => void;
   /** change it to ask for a fresh token after one was spent */
@@ -61,9 +64,9 @@ export function Turnstile({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const id = useRef<string | null>(null);
-  const cb = useRef({ onToken, onFail });
+  const cb = useRef({ onToken, onFail, onInteractive });
   useEffect(() => {
-    cb.current = { onToken, onFail };
+    cb.current = { onToken, onFail, onInteractive };
   });
 
   useEffect(() => {
@@ -78,6 +81,7 @@ export function Turnstile({
           appearance: "interaction-only",
           action: "cp-download",
           callback: (t: string) => cb.current.onToken(t),
+          "before-interactive-callback": () => cb.current.onInteractive(),
           "expired-callback": () => cb.current.onToken(null),
           "error-callback": () => {
             cb.current.onToken(null);

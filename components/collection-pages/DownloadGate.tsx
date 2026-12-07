@@ -61,6 +61,11 @@ export function DownloadGate({
   /* the Turnstile token, in a ref so a submit already waiting sees it land */
   const token = useRef<string | null>(null);
   const turnstileFailed = useRef(false);
+  /* Cloudflare showed its box: no token until it is ticked, so a press waits for the tick */
+  const turnstileNeedsClick = useRef(false);
+  /* a press that is waiting for that tick; the token arriving sends it */
+  const waitingForTick = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [turnstileReset, setTurnstileReset] = useState(0);
 
   const href = page ? page.file : set.download;
@@ -93,8 +98,17 @@ export function DownloadGate({
       track(EV.cpLeadFailed, { set: set.id, reason: reason.slice(0, 120) });
     };
     /* the check runs as the form opens; a quick press waits for it, a little */
-    for (let i = 0; TURNSTILE_SITE_KEY && !token.current && !turnstileFailed.current && i < 40; i++)
+    const waiting = () => TURNSTILE_SITE_KEY && !token.current && !turnstileFailed.current;
+    for (let i = 0; waiting() && !turnstileNeedsClick.current && i < 40; i++)
       await new Promise((r) => setTimeout(r, 200));
+    if (waiting()) {
+      /* the box is up (or the check is still going): hold the press, send it on the tick */
+      waitingForTick.current = true;
+      setError("Tick “Verify you are human” above — the download continues by itself.");
+      setSending(false);
+      return;
+    }
+    waitingForTick.current = false;
     const sent = token.current;
     try {
       const res = await fetch("/api/collection-pages/leads", {
@@ -180,7 +194,7 @@ export function DownloadGate({
           </div>
 
           {step === "form" && (
-            <form onSubmit={(e) => void submit(e)} className="mt-5 grid gap-4">
+            <form ref={formRef} onSubmit={(e) => void submit(e)} className="mt-5 grid gap-4">
               <div>
                 <h2 className="font-display text-[20px] font-bold tracking-[-0.015em] text-pf-text">
                   Get your free download
@@ -214,8 +228,21 @@ export function DownloadGate({
               </label>
               <Turnstile
                 resetKey={turnstileReset}
-                onToken={(t) => (token.current = t)}
-                onFail={() => (turnstileFailed.current = true)}
+                onToken={(t) => {
+                  token.current = t;
+                  if (t && waitingForTick.current) {
+                    waitingForTick.current = false;
+                    formRef.current?.requestSubmit();
+                  }
+                }}
+                onFail={() => {
+                  turnstileFailed.current = true;
+                  if (waitingForTick.current) {
+                    waitingForTick.current = false;
+                    formRef.current?.requestSubmit();
+                  }
+                }}
+                onInteractive={() => (turnstileNeedsClick.current = true)}
               />
               {error && (
                 <p role="alert" className="text-[13px] text-pf-danger">
