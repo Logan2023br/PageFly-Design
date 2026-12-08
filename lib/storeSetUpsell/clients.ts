@@ -433,6 +433,39 @@ export async function customerMeta(email: string | null, sid: string | null): Pr
   return { segments: out, app_review: review };
 }
 
+/**
+ * Everyone with `segment` on a conversation: their emails, and any Shopify
+ * store domain written in the conversation's data. For the shared Stop email
+ * (lib/globalStop.ts). Crisp's segment search is trusted only as far as a
+ * conversation really carries the segment — spelled loosely, as blockedBy
+ * spells it ("stop-email", "Stop email", "stopemail" are one).
+ */
+export async function segmentContacts(segment: string): Promise<{ emails: Set<string>; domains: Set<string>; conversations: number }> {
+  const key = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const want = key(segment);
+  const emails = new Set<string>();
+  const domains = new Set<string>();
+  let conversations = 0;
+  for (let page = 1; page <= 40; page++) {
+    const q: URLSearchParams = new URLSearchParams({ search_query: segment, search_type: "segment", per_page: "50" });
+    const r: Answer<CrispBody<CrispConversation[]>> = await crisp<CrispConversation[]>("GET", `/conversations/${page}?${q}`);
+    if (!ok(r)) throw new Error(`Crisp segment search ${r.status}: ${r.body?.reason ?? r.text.slice(0, 120)}`);
+    const list: CrispConversation[] = Array.isArray(r.body?.data) ? r.body.data : [];
+    for (const c of list) {
+      if (!(c.meta?.segments ?? []).some((s) => key(String(s)) === want)) continue;
+      conversations++;
+      const email = (c.meta?.email ?? "").trim().toLowerCase();
+      if (email.includes("@")) emails.add(email);
+      for (const v of Object.values(c.meta?.data ?? {})) {
+        const m = typeof v === "string" ? v.toLowerCase().match(/[a-z0-9][a-z0-9-]*\.myshopify\.com/) : null;
+        if (m) domains.add(m[0]);
+      }
+    }
+    if (list.length < 50) break;
+  }
+  return { emails, domains, conversations };
+}
+
 /** Takes a segment off a conversation, keeping the others. */
 export async function removeSegment(sid: string, segment: string): Promise<boolean> {
   const r = await crisp<{ segments?: string[] }>("GET", `/conversation/${sid}/meta`);

@@ -2,9 +2,10 @@ import { fail, json, readJson } from "@/lib/upsell/api";
 import { hasUpsellDatabase } from "@/lib/upsell/db";
 import { readAdminName, readAdminSection } from "@/lib/session";
 import { addStopped, isStopSection, listStopped, removeStopped } from "@/lib/stoplist";
+import { globalStopStatus } from "@/lib/globalStop";
 
 /* /api/admin/stoplist?section=ursp — a section's Stop email list.
-     GET                                   the list
+     GET                                   the list, and the shared list's state (`global`)
      POST {section, domains, note?}        add (one per line or comma separated)
      DELETE {section, domain}              take one off
    Each section's list needs that section's permission. */
@@ -22,7 +23,8 @@ export async function GET(req: Request) {
   const bad = await guard(section);
   if (bad) return bad;
   try {
-    return json({ ok: true, list: await listStopped(section as never) });
+    const global = await globalStopStatus().catch((err) => ({ error: err instanceof Error ? err.message : String(err) }));
+    return json({ ok: true, list: await listStopped(section as never), global });
   } catch (err) {
     return fail(err);
   }

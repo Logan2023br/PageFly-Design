@@ -7,12 +7,18 @@ import { Button } from "../../ui";
    every section; the list is read from and saved to /api/admin/stoplist. */
 
 type Entry = { store_domain: string; note: string | null; added_by: string | null; added_at: string };
+type GlobalSource = { source: "sheet" | "crisp"; ok_at: string | null; error: string | null; error_at: string | null; emails: number; domains: number };
+type Global = { domains: number; sources: GlobalSource[] } | { error: string };
+
+const SHEET_URL = "https://docs.google.com/spreadsheets/d/1rekvRuOUVzN_6AHnur8L2lXzvQbPbdJMXtl2VmbUGww/edit#gid=930660935";
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" }) : "chưa lần nào");
 
 const field =
   "w-full rounded-pf-md border border-pf-border bg-pf-bg-deep px-3 py-2 text-[12px] text-pf-text outline-none transition-colors placeholder:text-pf-faint focus:border-pf-primary-hi";
 
 export function StopList({ section, what }: { section: string; what: string }) {
   const [list, setList] = useState<Entry[] | null>(null);
+  const [global, setGlobal] = useState<Global | null>(null);
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
   const [find, setFind] = useState("");
@@ -43,8 +49,9 @@ export function StopList({ section, what }: { section: string; what: string }) {
     let live = true;
     fetch(`/api/admin/stoplist?section=${section}`)
       .then((res) => res.json())
-      .then((r: { ok: boolean; error?: string; list?: Entry[] }) => {
+      .then((r: { ok: boolean; error?: string; list?: Entry[]; global?: Global }) => {
         if (!live) return;
+        if (r.global) setGlobal(r.global);
         if (r.ok && r.list) setList(r.list);
         else setMsg({ ok: false, text: r.error ?? "Không tải được danh sách." });
       })
@@ -73,9 +80,11 @@ export function StopList({ section, what }: { section: string; what: string }) {
           Stop email {list && <span className="font-normal text-pf-muted">· {list.length} store</span>}
         </h3>
         <p className="text-[12px] text-pf-muted">
-          Store trong danh sách này sẽ không được {what} nữa: không được lấy vào, và tin đã duyệt mà chưa gửi cũng bị bỏ qua. Chỉ áp dụng cho mục này. Nhập domain .myshopify.com.
+          Store trong danh sách này sẽ không được {what} nữa: không được lấy vào, và tin đã duyệt mà chưa gửi cũng bị bỏ qua. Danh sách này chỉ áp dụng cho mục này. Nhập domain .myshopify.com.
         </p>
       </div>
+
+      <GlobalLine global={global} />
 
       <div className="grid gap-2 sm:grid-cols-[1fr_220px_auto] sm:items-start">
         <textarea
@@ -136,5 +145,33 @@ export function StopList({ section, what }: { section: string; what: string }) {
         </div>
       )}
     </section>
+  );
+}
+
+/* The shared list, which stops a store for every section on top of this one. */
+function GlobalLine({ global }: { global: Global | null }) {
+  if (!global) return null;
+  if ("error" in global)
+    return <p className="rounded-pf-md border border-pf-danger/40 bg-pf-danger/10 px-3 py-2 text-[12px] text-pf-danger">Danh sách dừng chung: không đọc được — {global.error}</p>;
+  const label = { sheet: "Sheet Unsubscribe", crisp: "Crisp segment stop-email" } as const;
+  return (
+    <div className="grid gap-1 rounded-pf-md border border-pf-border bg-pf-bg-deep px-3 py-2 text-[12px] text-pf-muted">
+      <p>
+        <span className="font-semibold text-pf-text">Danh sách dừng chung</span> · {global.domains} store — áp dụng cho mọi mục, cộng thêm danh sách riêng bên dưới. Nguồn:{" "}
+        <a href={SHEET_URL} target="_blank" rel="noreferrer" className="underline hover:text-pf-text">
+          tab Unsubscribe
+        </a>{" "}
+        và các hội thoại Crisp có segment <span className="font-mono">stop-email</span> (email trong đó chặn mọi store mang email ấy). Cập nhật 10 phút một lần.
+      </p>
+      {(["sheet", "crisp"] as const).map((k) => {
+        const s = global.sources.find((x) => x.source === k);
+        return (
+          <p key={k} className={s?.error ? "text-pf-danger" : ""}>
+            {label[k]}: {s ? `${s.emails} email, ${s.domains} store · đọc lúc ${when(s.ok_at)}` : "chưa đọc lần nào"}
+            {s?.error && ` · lỗi lúc ${when(s.error_at)}: ${s.error} (đang dùng dữ liệu đọc được lần trước)`}
+          </p>
+        );
+      })}
+    </div>
   );
 }

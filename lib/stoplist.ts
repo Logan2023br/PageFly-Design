@@ -1,6 +1,7 @@
 import "server-only";
 import { db as upsellDb } from "@/lib/upsell/db";
 import { normalizeDomain } from "@/lib/storeForm";
+import { globalStoppedDomains } from "@/lib/globalStop";
 
 /* ==========================================================================
    Stop email — per upsell, the stores that are never sent that upsell again.
@@ -16,6 +17,11 @@ import { normalizeDomain } from "@/lib/storeForm";
    its list is given to n8n with the rows (GET /api/ucp2/rows → stopped).
 
    One table for all of them, in the upsells' database.
+
+   AND THE SHARED LIST ON TOP (lib/globalStop.ts): the Unsubscribe tab of the
+   ticket sheet and the Crisp segment "stop-email" stop a store for EVERY
+   section. stoppedSet and isStopped include it, so every check below applies
+   it; the per-section list is only ever added to it, never the other way.
    ========================================================================== */
 
 export const STOP_SECTIONS = ["ssu", "ucp2", "upsell", "ursp", "nff", "rso"] as const;
@@ -72,12 +78,13 @@ export async function listStopped(section: StopSection): Promise<StopEntry[]> {
 /** The section's stopped domains, for a job that checks many stores. */
 export async function stoppedSet(section: StopSection): Promise<Set<string>> {
   const { rows } = await (await db()).query<{ store_domain: string }>("select store_domain from upsell_stoplist where section = $1", [section]);
-  return new Set(rows.map((r) => r.store_domain));
+  return new Set([...rows.map((r) => r.store_domain), ...(await globalStoppedDomains())]);
 }
 
 export async function isStopped(section: StopSection, domain: string | null | undefined): Promise<boolean> {
   const d = domain ? stopDomain(domain) : null;
   if (!d) return false;
+  if ((await globalStoppedDomains()).has(d)) return true;
   const { rows } = await (await db()).query("select 1 from upsell_stoplist where section = $1 and store_domain = $2", [section, d]);
   return rows.length > 0;
 }
