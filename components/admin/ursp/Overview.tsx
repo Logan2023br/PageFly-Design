@@ -26,7 +26,7 @@ export function AfterDone({ s, sentA, sentB }: { s: SegmentStats[]; sentA: numbe
       key: "upgraded",
       label: "Nâng cấp",
       n: sum("upgraded"),
-      note: `${pct(sum("upgraded"), sent)} đã gửi · ${sum("upgraded_after_done")} sau xử lý · ${sum("upgraded_organic")} organic · ${sum("upgraded_normal")} thường (+$${Math.round(sum("mrr"))})`,
+      note: `chỉ khách đã chấp nhận sửa · ${pct(sum("upgraded"), sum("agree"))} khách đồng ý · ${sum("upgraded_after_done")} sau xử lý xong (+$${Math.round(sum("mrr"))})`,
       href: `${HREF}?tab=upgraded`,
     },
     { key: "reviewed", label: "Review sau xử lý", n: sum("reviewed_after_done"), note: `${pct(sum("reviewed_after_done"), done)} đã xử lý · tổng ${sum("reviewed")}` },

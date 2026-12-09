@@ -11,6 +11,13 @@ import type { Segment, UrspNote, UrspTarget } from "./types";
 
 export const PAGE_SIZE = 30;
 
+/* A customer who took up the fix: said yes (Khách đồng ý), or whose case we
+   took on (Đang xử lý, Đã xử lý, Kết thúc) — and not let go since. "Đã nâng
+   cấp" counts upgrades among these alone: a store that went paid without
+   accepting the fix is not this upsell's doing. */
+const ACCEPTED =
+  "(t.reply_intent = 'agree' or t.working_at is not null or t.done_at is not null or t.closed_at is not null) and t.dismissed_at is null";
+
 export const URSP_TABS = [
   { id: "overview", label: "Tổng quan" },
   { id: "queue", label: "Chờ gửi" },
@@ -45,9 +52,8 @@ export const TAB_SQL: Record<Exclude<UrspTab, "overview" | "settings"> | "replie
   working: "t.status = 'sent' and t.working_at is not null and t.done_at is null and t.dismissed_at is null",
   done: "t.status = 'sent' and t.done_at is not null and t.closed_at is null",
   closed: "t.status = 'sent' and t.closed_at is not null",
-  /* every store that went paid after the message — handled by us (sau xử lý), or not:
-     read the offer first (organic), or never read it (thường) */
-  upgraded: "t.status = 'sent' and t.upgraded_at is not null",
+  /* the stores that went paid among those that accepted the fix (ACCEPTED) */
+  upgraded: `t.status = 'sent' and t.upgraded_at is not null and ${ACCEPTED}`,
   /* marked by hand: the store gave a 5★ review (the row stays in Đã xử lý / Kết thúc too) */
   review5: "t.status = 'sent' and t.review5_at is not null",
   dismissed: "t.status = 'sent' and t.dismissed_at is not null",
@@ -93,7 +99,7 @@ export const SEEN = {
 
 /** "Kết quả" — fixed SQL per key; an unknown key filters nothing. */
 export const OUTCOME = {
-  upgraded: { label: "Đã nâng cấp", sql: "t.upgraded_at is not null" },
+  upgraded: { label: "Đã nâng cấp", sql: `t.upgraded_at is not null and ${ACCEPTED}` },
   upgraded_after_done: { label: "Nâng cấp (case đã xử lý)", sql: "t.upgraded_at is not null and (t.done_at is not null or t.closed_at is not null)" },
   reviewed: { label: "Đã review app 5★", sql: "t.reviewed_at is not null" },
   reviewed_after_done: { label: "Review sau khi xử lý", sql: "t.reviewed_at is not null and t.done_at is not null and t.reviewed_at >= t.done_at" },
@@ -185,9 +191,6 @@ export type SegmentStats = {
   dismissed: number;
   upgraded: number;
   upgraded_after_done: number;
-  /** not handled: read the offer before upgrading (organic), or never read it (thường) */
-  upgraded_organic: number;
-  upgraded_normal: number;
   mrr: number;
   reviewed: number;
   reviewed_after_done: number;
@@ -217,11 +220,9 @@ const STATS_SQL = `count(*)::int as found,
   count(*) filter (where t.status = 'sent' and t.replied_at is not null and t.done_at is null and t.dismissed_at is null and t.working_at is null)::int as done_open,
   count(*) filter (where t.status = 'sent' and t.working_at is not null and t.done_at is null and t.dismissed_at is null)::int as working,
   count(*) filter (where t.dismissed_at is not null)::int as dismissed,
-  count(*) filter (where t.upgraded_at is not null)::int as upgraded,
+  count(*) filter (where t.upgraded_at is not null and ${ACCEPTED})::int as upgraded,
   count(*) filter (where t.upgraded_at is not null and (t.done_at is not null or t.closed_at is not null))::int as upgraded_after_done,
-  count(*) filter (where t.upgraded_at is not null and t.done_at is null and t.closed_at is null and t.read_at is not null and t.read_at <= t.upgraded_at)::int as upgraded_organic,
-  count(*) filter (where t.upgraded_at is not null and t.done_at is null and t.closed_at is null and (t.read_at is null or t.read_at > t.upgraded_at))::int as upgraded_normal,
-  coalesce(sum(t.upgraded_price) filter (where t.upgraded_at is not null), 0)::float as mrr,
+  coalesce(sum(t.upgraded_price) filter (where t.upgraded_at is not null and ${ACCEPTED}), 0)::float as mrr,
   count(*) filter (where t.reviewed_at is not null)::int as reviewed,
   count(*) filter (where t.reviewed_at is not null and t.done_at is not null and t.reviewed_at >= t.done_at)::int as reviewed_after_done,
   count(*) filter (where t.mood = 'happy')::int as happy,
@@ -271,8 +272,6 @@ export async function segmentStats(f: UrspFilters): Promise<Record<Segment, Segm
     dismissed: 0,
     upgraded: 0,
     upgraded_after_done: 0,
-    upgraded_organic: 0,
-    upgraded_normal: 0,
     mrr: 0,
     reviewed: 0,
     reviewed_after_done: 0,
