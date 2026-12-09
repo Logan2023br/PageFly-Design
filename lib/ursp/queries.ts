@@ -12,11 +12,12 @@ import type { Segment, UrspNote, UrspTarget } from "./types";
 export const PAGE_SIZE = 30;
 
 /* A customer who took up the fix: said yes (Khách đồng ý), or whose case we
-   took on (Đang xử lý, Đã xử lý, Kết thúc) — and not let go since. "Đã nâng
-   cấp" counts upgrades among these alone: a store that went paid without
-   accepting the fix is not this upsell's doing. */
-const ACCEPTED =
-  "(t.reply_intent = 'agree' or t.working_at is not null or t.done_at is not null or t.closed_at is not null) and t.dismissed_at is null";
+   took on (Đang xử lý, Đã xử lý, Kết thúc) — even if the case was let go
+   later (Đã bỏ qua, Huỷ khi đang xử lý): they accepted, and the team chose
+   (2026-12-09) to count them. "Đã nâng cấp" counts upgrades among these
+   alone: a store that went paid without accepting the fix is not this
+   upsell's doing. */
+const ACCEPTED = "(t.reply_intent = 'agree' or t.working_at is not null or t.done_at is not null or t.closed_at is not null)";
 
 export const URSP_TABS = [
   { id: "overview", label: "Tổng quan" },
