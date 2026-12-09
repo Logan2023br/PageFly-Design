@@ -66,7 +66,7 @@ const SUMMARY_ROWS: { label: string; key: string; note: string }[] = [
   { label: "Đang xử lý", key: "working", note: "" },
   { label: "Đã xử lý", key: "done", note: "Đã xử lý xong, chưa kết thúc" },
   { label: "Kết thúc", key: "closed", note: "" },
-  { label: "Đã nâng cấp", key: "upgraded", note: "Store lên gói trả phí trong số khách đã chấp nhận sửa (đã đồng ý, hoặc case đã nhận xử lý — đang xử lý, đã xử lý, kết thúc — kể cả case bị bỏ qua sau đó)" },
+  { label: "Đã nâng cấp", key: "upgraded", note: "Store lên gói trả phí trong số khách đã chấp nhận sửa (đồng ý, đang xử lý, đã xử lý, kết thúc — không tính case đã bỏ qua)" },
   { label: "Review 5★", key: "review5", note: "Đánh dấu Đã review 5★" },
   { label: "Đã bỏ qua", key: "dismissed", note: "Gồm cả case huỷ khi đang xử lý" },
 ];
