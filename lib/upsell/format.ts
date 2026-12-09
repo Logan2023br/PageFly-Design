@@ -134,9 +134,20 @@ export function whatsappUrl(phone: string | null | undefined): string | null {
     is written out as "text: url", since WhatsApp has no link syntax and makes
     the URL tappable. */
 export function whatsappText(markdown: string): string {
-  return markdown
+  const text = markdown
     .replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, (_, text: string, url: string) => (text.trim() ? `${text.trim()}: ${url}` : url))
     .replace(/\*\*([^*\n]+?)\*\*/g, "*$1*");
+  return withThanks(text);
+}
+
+/* Every WhatsApp message thanks the customer for using PageFly, right after
+   the greeting (its first paragraph) — asked for by the team, 2026-12-09.
+   Crisp messages are left as they are; only the WhatsApp copy says it. */
+export const WHATSAPP_THANKS = "Thank you for using PageFly's services 🙏";
+function withThanks(text: string): string {
+  if (!text.trim() || text.includes(WHATSAPP_THANKS)) return text;
+  const cut = text.indexOf("\n\n");
+  return cut < 0 ? `${text}\n\n${WHATSAPP_THANKS}` : `${text.slice(0, cut)}\n\n${WHATSAPP_THANKS}${text.slice(cut)}`;
 }
 
 /* Đã nâng cấp, by what the customer did before upgrading. The SQL twin of
