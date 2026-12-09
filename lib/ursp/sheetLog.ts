@@ -32,13 +32,14 @@ const TAB_DAYS = "Theo ngày";
 const OLD_CASES = "Danh sách case";
 
 /** One sheet tab per screen tab: its rows, newest first by the step that put them there. */
-const LISTS: { title: string; tab: keyof typeof TAB_SQL; order: string }[] = [
+const LISTS: { title: string; tab: keyof typeof TAB_SQL; order: string; drop?: string[] }[] = [
   { title: "Đã gửi", tab: "sent", order: "t.sent_at desc nulls last" },
   { title: "Khách phản hồi", tab: "replied", order: "t.last_reply_at desc nulls last" },
   { title: "Đang xử lý", tab: "working", order: "t.working_at desc" },
   { title: "Đã xử lý", tab: "done", order: "t.done_at desc" },
   { title: "Kết thúc", tab: "closed", order: "t.closed_at desc" },
-  { title: "Đã nâng cấp", tab: "upgraded", order: "t.upgraded_at desc" },
+  /* no Trạng thái or Ticket Crisp column here: the team asked for them gone (2026-12-09) */
+  { title: "Đã nâng cấp", tab: "upgraded", order: "t.upgraded_at desc", drop: ["Trạng thái", "Ticket Crisp"] },
   { title: "Review 5★", tab: "review5", order: "t.review5_at desc" },
   { title: "Đã bỏ qua", tab: "dismissed", order: "t.dismissed_at desc" },
 ];
@@ -168,7 +169,7 @@ async function sync(): Promise<SheetLogState> {
     let dayRow = col.findIndex((r, i) => i > 0 && r[0] === today) + 1;
     if (dayRow === 0) dayRow = Math.max(col.length, 1) + 1;
 
-    await sheetsWrite(LOG_SHEET_ID, "/values:batchClear", sa, { ranges: [`${TAB_SUMMARY}!A1:D30`, ...LISTS.map((l) => `'${l.title}'!A2:Z`)] });
+    await sheetsWrite(LOG_SHEET_ID, "/values:batchClear", sa, { ranges: [`${TAB_SUMMARY}!A1:D30`, ...LISTS.map((l) => `'${l.title}'!A1:Z`)] });
     await sheetsWrite(LOG_SHEET_ID, "/values:batchUpdate", sa, {
       /* RAW: a store name starting with = is text, never a formula */
       valueInputOption: "RAW",
@@ -186,7 +187,12 @@ async function sync(): Promise<SheetLogState> {
         },
         { range: `${TAB_DAYS}!A1`, values: [["Ngày", ...SUMMARY_ROWS.map((r) => r.label), "Cập nhật lúc"]] },
         { range: `${TAB_DAYS}!A${dayRow}`, values: [[today, ...SUMMARY_ROWS.map((r) => n[r.key] ?? 0), vn(now)]] },
-        ...LISTS.map((l, i) => ({ range: `'${l.title}'!A1`, values: [CASE_HEADER, ...lists[i].rows.map(caseRow)] })),
+        ...LISTS.map((l, i) => {
+          const rows = [CASE_HEADER, ...lists[i].rows.map(caseRow)];
+          /* the columns a tab leaves out, by their CASE_HEADER name */
+          const gone = new Set((l.drop ?? []).map((h) => CASE_HEADER.indexOf(h)));
+          return { range: `'${l.title}'!A1`, values: gone.size ? rows.map((r) => r.filter((_, c) => !gone.has(c))) : rows };
+        }),
       ],
     });
     const cases = lists[0].rows.length;
