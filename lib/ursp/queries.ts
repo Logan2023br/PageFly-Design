@@ -17,7 +17,12 @@ export const PAGE_SIZE = 30;
    (2026-12-09) to count them. "Đã nâng cấp" counts upgrades among these
    alone: a store that went paid without accepting the fix is not this
    upsell's doing. */
-const ACCEPTED = "(t.reply_intent = 'agree' or t.working_at is not null or t.done_at is not null or t.closed_at is not null)";
+/* A cancel clears working_at (core.ts "cancel"), so a case taken on and then
+   called off is known by its reason or its events instead. */
+const ACCEPTED =
+  "(t.reply_intent = 'agree' or t.working_at is not null or t.done_at is not null or t.closed_at is not null" +
+  " or t.dismiss_reason = 'Huỷ khi đang xử lý'" +
+  " or exists (select 1 from ursp_events e where e.target_id = t.id and e.type in ('working', 'cancelled')))";
 
 export const URSP_TABS = [
   { id: "overview", label: "Tổng quan" },
