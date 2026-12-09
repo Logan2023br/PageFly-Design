@@ -14,6 +14,8 @@ export const SSU_TABS = [
   { id: "stores", label: "Store dùng page sets", where: null },
   { id: "feed", label: "Mỗi lượt click", where: null },
   { id: "messages", label: "Tin nhắn", where: null },
+  /* the care messages sent on Crisp, to send again on WhatsApp by hand */
+  { id: "whatsapp", label: "WhatsApp", where: null },
   /* reviewed 5★ after using a set: the App Store review AC2 matched to the store, on or after the day
      of its first Select (AC2 gives the day, Vietnam midnight) — or a 5★ Crisp saw after our message */
   {
@@ -46,6 +48,8 @@ export type SsuFilters = {
   reply?: string;
   /** Có phản hồi: "1" checked, "0" not yet */
   check?: string;
+  /** WhatsApp: which part, a key of SSU_WHATSAPP (default Cần gửi) */
+  wa?: string;
   page: number;
 };
 
@@ -186,6 +190,60 @@ export async function listMessages(
   return { rows, total, page, pages: Math.max(1, Math.ceil(total / limit)) };
 }
 
+/* ---- WhatsApp: the care messages, sent again by hand ------------------------
+
+   Every care message (SSU_GROUPS.care) that went out on Crisp, with the
+   store's phone (AC2) and the text written for WhatsApp, to send from
+   someone's phone and mark. Cần gửi leaves out a customer who has replied
+   since — the conversation is going on Crisp — and one with no number. */
+
+const WA_BASE = "m.status = 'sent' and m.kind = any($1)";
+const HAS_PHONE = "coalesce(trim(c.phone), '') <> ''";
+export const SSU_WHATSAPP = {
+  todo: {
+    label: "Cần gửi",
+    sql: `m.whatsapp_sent_at is null and m.whatsapp_skipped_at is null and ${HAS_PHONE} and not c.replied`,
+  },
+  sent: { label: "Đã gửi WhatsApp", sql: "m.whatsapp_sent_at is not null" },
+  skipped: { label: "Không dùng WhatsApp", sql: "m.whatsapp_skipped_at is not null" },
+  no_phone: { label: "Không có số", sql: `m.whatsapp_sent_at is null and m.whatsapp_skipped_at is null and not (${HAS_PHONE})` },
+} as const;
+export type SsuWhatsappPart = keyof typeof SSU_WHATSAPP;
+export const ssuWhatsappPartOf = (v: string | undefined): SsuWhatsappPart => (v && Object.hasOwn(SSU_WHATSAPP, v) ? (v as SsuWhatsappPart) : "todo");
+
+export async function whatsappCounts(): Promise<Record<SsuWhatsappPart, number>> {
+  const p = await db();
+  const parts = Object.keys(SSU_WHATSAPP) as SsuWhatsappPart[];
+  const { rows } = await p.query(
+    `select ${parts.map((k) => `count(*) filter (where ${SSU_WHATSAPP[k].sql})::int as "${k}"`).join(", ")}
+       from ssu_messages m join ssu_customers c on c.store_domain = m.store_domain where ${WA_BASE}`,
+    [SSU_GROUPS.care.kinds],
+  );
+  return Object.fromEntries(parts.map((k) => [k, Number(rows[0]?.[k] ?? 0)])) as Record<SsuWhatsappPart, number>;
+}
+
+export async function listWhatsapp(part: SsuWhatsappPart, f: SsuFilters): Promise<{ rows: MessageListRow[]; total: number; page: number; pages: number }> {
+  const p = await db();
+  const args: unknown[] = [SSU_GROUPS.care.kinds];
+  let sql = `from ssu_messages m join ssu_customers c on c.store_domain = m.store_domain where ${WA_BASE} and ${SSU_WHATSAPP[part].sql}`;
+  if (f.q?.trim()) {
+    args.push(`%${f.q.trim()}%`);
+    sql += ` and (c.store_domain ilike $${args.length} or c.email ilike $${args.length} or c.store_name ilike $${args.length})`;
+  }
+  if (f.kind) {
+    args.push(f.kind);
+    sql += ` and m.kind = $${args.length}`;
+  }
+  const total = Number((await p.query(`select count(*) as n ${sql}`, args)).rows[0].n);
+  const page = Math.max(1, Math.floor(f.page) || 1);
+  const { rows } = await p.query<MessageListRow>(
+    `select m.*, c.store_name, c.email, c.phone, c.sets, c.app_review, c.crisp_conversations, c.last_selected_at, c.pf_plan, c.ticket_link, c.read_at
+       ${sql} order by m.sent_at desc nulls last limit ${PAGE_SIZE} offset ${(page - 1) * PAGE_SIZE}`,
+    args,
+  );
+  return { rows, total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+}
+
 /** The feed, newest first, for the "per minute" tab. */
 export async function listSelections(f: SsuFilters, limit = 300): Promise<(SsuSelection & { store_name: string | null; status: string | null })[]> {
   const p = await db();
@@ -313,6 +371,10 @@ export async function ssuCounts(): Promise<Record<string, number>> {
   const today = await p.query("select count(*) as n from ssu_selections where event_time > now() - interval '24 hours'");
   const check = await p.query("select count(*) filter (where needs_check) as n from ssu_customers");
   const needsCheck = Number(check.rows[0].n);
+  const wa = await p.query(
+    `select count(*) as n from ssu_messages m join ssu_customers c on c.store_domain = m.store_domain where ${WA_BASE} and ${SSU_WHATSAPP.todo.sql}`,
+    [SSU_GROUPS.care.kinds],
+  );
   return {
     ...Object.fromEntries(Object.entries(rows[0] ?? {}).map(([k, v]) => [k, Number(v)])),
     pending: by.pending_review ?? 0,
@@ -322,6 +384,8 @@ export async function ssuCounts(): Promise<Record<string, number>> {
     /* Tin nhắn: what waits on an admin — drafts, and replies nobody checked */
     messages: (by.pending_review ?? 0) + needsCheck,
     feed: Number(today.rows[0].n),
+    /* WhatsApp: the care messages still to send by hand */
+    whatsapp: Number(wa.rows[0].n),
     stores: Number(rows[0]?.all ?? 0),
   };
 }

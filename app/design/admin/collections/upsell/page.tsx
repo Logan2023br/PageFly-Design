@@ -8,6 +8,7 @@ import { CustomerCards } from "@/components/admin/collections/storeSetUpsell/Cus
 import { LiveBar, ModeSwitch } from "@/components/admin/collections/storeSetUpsell/LiveBar";
 import { MessageCards } from "@/components/admin/collections/storeSetUpsell/MessageCards";
 import { Section, SsuGroupNav, SsuReplyNav, SsuSentList } from "@/components/admin/collections/storeSetUpsell/Messages";
+import { SsuWhatsappList, SsuWhatsappNav } from "@/components/admin/collections/storeSetUpsell/Whatsapp";
 import { SettingsPanel } from "@/components/admin/collections/storeSetUpsell/SettingsPanel";
 import { StoresTable } from "@/components/admin/collections/storeSetUpsell/StoresTable";
 import { hasStoreSetDatabase } from "@/lib/storeSetUpsell/db";
@@ -26,7 +27,10 @@ import {
   listCustomers,
   listMessages,
   listSelections,
+  listWhatsapp,
   setOptions,
+  ssuWhatsappPartOf,
+  whatsappCounts,
   ssuCounts,
   storeStats,
   type SsuFilters,
@@ -76,6 +80,7 @@ export default async function StoreSetUpsellPage(props: PageProps<"/design/admin
     read: one("read") === "1" || one("read") === "0" ? one("read") : undefined,
     reply: one("reply"),
     check: one("check") === "1" || one("check") === "0" ? one("check") : undefined,
+    wa: one("wa"),
     page: Number(one("page") ?? 1),
   };
 
@@ -173,6 +178,22 @@ export default async function StoreSetUpsellPage(props: PageProps<"/design/admin
         </>
       );
     }
+  } else if (tab === "whatsapp") {
+    const part = ssuWhatsappPartOf(f.wa);
+    const [wc, r] = await Promise.all([whatsappCounts(), listWhatsapp(part, f)]);
+    body = (
+      <>
+        <section className="grid gap-2 rounded-pf-card border border-pf-border bg-pf-card p-4">
+          <p className="text-[12.5px] text-pf-muted">
+            Tin chăm sóc đã gửi trên Crisp (hỏi khách có cần chỉnh sửa gì, nhắc còn X ngày chỉnh sửa miễn phí, đã đọc chưa trả lời, đã nâng cấp) — gửi lại qua WhatsApp cho dễ tới khách.
+            Copy số và tin, gửi từ điện thoại, rồi bấm Đánh dấu đã gửi. Cần gửi bỏ qua khách đã trả lời trên Crisp và khách không có số.
+          </p>
+          <SsuWhatsappNav current={part} counts={wc} q={f.q} />
+        </section>
+        <SsuWhatsappList rows={r.rows} />
+      </>
+    );
+    pager = <Pager tab={tab} f={{ ...f, wa: part === "todo" ? undefined : part }} {...r} />;
   } else if (tab === "settings") {
     body = (
       <div className="grid gap-4">

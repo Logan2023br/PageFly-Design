@@ -148,6 +148,10 @@ export type SsuMessage = {
   defer_until: string | null;
   rerender: boolean;
   created_at: string;
+  whatsapp_sent_at: string | null;
+  whatsapp_sent_by: string | null;
+  whatsapp_skipped_at: string | null;
+  whatsapp_skipped_by: string | null;
 };
 
 export type SsuSelection = {

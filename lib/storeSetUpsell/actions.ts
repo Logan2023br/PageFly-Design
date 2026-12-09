@@ -37,7 +37,26 @@ export async function messageAction(id: string, action: string, content: string 
   else if (action === "approve_later") await approve(id, content, actor);
   else if (action === "reject") await reject(id, actor);
   else if (action === "unapprove") await unapprove(id, actor);
+  else if (action === "whatsapp") await markWhatsapp(id, content ?? "", actor);
   else throw new UpsellError("Unknown action.");
+}
+
+/** Sent again on WhatsApp from someone's phone, not for WhatsApp, or neither — only the mark. */
+async function markWhatsapp(id: string, state: string, actor: string): Promise<void> {
+  const sets: Record<string, string> = {
+    sent: "whatsapp_sent_at = now(), whatsapp_sent_by = $2, whatsapp_skipped_at = null, whatsapp_skipped_by = null",
+    skipped: "whatsapp_skipped_at = now(), whatsapp_skipped_by = $2, whatsapp_sent_at = null, whatsapp_sent_by = null",
+    none: "whatsapp_sent_at = null, whatsapp_sent_by = null, whatsapp_skipped_at = null, whatsapp_skipped_by = null",
+  };
+  if (!Object.hasOwn(sets, state)) throw new UpsellError("state: sent, skipped hoặc none.", 422);
+  await tx(async (c) => {
+    const { rows } = await c.query<{ store_domain: string }>(
+      `update ssu_messages set ${sets[state]} where id = $1 and status = 'sent' returning store_domain`,
+      state === "none" ? [id] : [id, actor],
+    );
+    if (!rows[0]) throw new UpsellError("Tin này chưa gửi trên Crisp.", 409);
+    await logEvent(c, rows[0].store_domain, `whatsapp_${state}`, actor, { message: id });
+  });
 }
 
 export async function bulkMessages(ids: string[], action: string, actor: string): Promise<{ done: number; errors: string[] }> {

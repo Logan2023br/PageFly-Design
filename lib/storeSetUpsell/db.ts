@@ -122,6 +122,11 @@ create table if not exists ssu_messages (
 alter table ssu_messages add column if not exists rerender boolean not null default false;
 /* approved, but the customer is talking to support: not tried again before this */
 alter table ssu_messages add column if not exists defer_until timestamptz;
+/* the same message sent again from someone's phone on WhatsApp, marked by hand (tab WhatsApp) */
+alter table ssu_messages add column if not exists whatsapp_sent_at timestamptz;
+alter table ssu_messages add column if not exists whatsapp_sent_by text;
+alter table ssu_messages add column if not exists whatsapp_skipped_at timestamptz;
+alter table ssu_messages add column if not exists whatsapp_skipped_by text;
 /* inapp: the customer's chatbox conversation in the PageFly app; email: one we opened */
 alter table ssu_customers add column if not exists crisp_channel text;
 /* the plan the thanks found, and the upgrade: from what, to what price, and
