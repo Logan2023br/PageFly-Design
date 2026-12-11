@@ -447,6 +447,25 @@ export async function awaitExport(id: string, pages: LoganPage[]): Promise<void>
   if (!rowCount) throw new ClaudeBuildFailure("Chỉ bộ đã có set (lỗi, đã huỷ hoặc xong) mới chuyển sang chờ .pagefly được.", 409);
 }
 
+/**
+ * Hoàn thành: an admin closes a failed or cancelled build by hand — taken as
+ * built with every file in. It leaves Lỗi / Huỷ for Đã build; finished_at is
+ * kept (when it stopped), so no new "ended" notice fires.
+ */
+export async function completeJob(id: string, pages: number): Promise<void> {
+  const p = await ready();
+  const at = new Date().toISOString();
+  const { rowCount } = await p.query(
+    `update claude_build_jobs
+        set status = 'done', progress = 100, pages = $2, error = null, cancel_requested = false,
+            finished_at = coalesce(finished_at, now()),
+            log = (log || jsonb_build_array(jsonb_build_object('at', $3::text, 'step', 'upload', 'detail', 'Admin đánh dấu hoàn thành')))
+      where id = $1 and status in ('failed', 'cancelled')`,
+    [id, pages, at],
+  );
+  if (!rowCount) throw new ClaudeBuildFailure("Chỉ bộ lỗi hoặc đã huỷ mới đánh dấu hoàn thành được.", 409);
+}
+
 /** Every page of a set waiting for its export has its .pagefly now: done. */
 export async function completeExport(id: string, pages: number): Promise<void> {
   const p = await ready();

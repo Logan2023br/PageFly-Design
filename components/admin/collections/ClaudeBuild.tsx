@@ -399,6 +399,7 @@ export function ClaudeBuild({ standalone = false }: { standalone?: boolean } = {
                 onCancel={() => void post({ action: "cancel", id: j.id })}
                 onRetry={(mode) => void post({ action: "retry", id: j.id, mode })}
                 onAwaitExport={() => void post({ action: "await_export", id: j.id })}
+                onComplete={() => void post({ action: "complete", id: j.id })}
               />
             ))}
           </ul>
@@ -657,12 +658,14 @@ function JobRow({
   onCancel,
   onRetry,
   onAwaitExport,
+  onComplete,
 }: {
   job: BuildJob;
   busy: boolean;
   onCancel: () => void;
   onRetry: (mode: "resume" | "fresh") => void;
   onAwaitExport: () => void;
+  onComplete: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const s = STATUS[job.status];
@@ -707,6 +710,11 @@ function JobRow({
         {(job.status === "failed" || job.status === "cancelled") && (
           <Button size="sm" variant="ghost" icon="RefreshCw" disabled={busy} onClick={() => onRetry("fresh")} title="Bỏ bản cũ, build một bộ mới hoàn toàn theo ghi chú này">
             Build lại từ đầu
+          </Button>
+        )}
+        {(job.status === "failed" || job.status === "cancelled") && (
+          <Button size="sm" variant="ghost" icon="Check" disabled={busy} onClick={onComplete} title="Coi như đã build xong và đủ file — chuyển sang Đã build">
+            Hoàn thành
           </Button>
         )}
       </div>

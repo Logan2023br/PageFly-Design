@@ -6,6 +6,7 @@ import {
   attachSet,
   awaitExport,
   cancelJob,
+  completeJob,
   claimJob,
   peerBuilds,
   failJob,
@@ -42,6 +43,7 @@ import { fail, failFrom, firstIssue, buildGuardOrKey } from "../shared";
      { action: "retry", id, mode? }        a failed or cancelled job back to the queue —
                                            mode "resume": Tiếp tục at the step it stopped (set kept),
                                            "fresh" (default): Build lại từ đầu
+     { action: "complete", id }            Hoàn thành: a failed or cancelled job taken as built, every file in
      { action: "criteria", text }          the build criteria the routine follows
      { action: "fire" }                    fire the routine again by hand
 
@@ -83,6 +85,7 @@ const adminBody = z.discriminatedUnion("action", [
   z.object({ action: z.literal("cancel"), id: z.string().max(64) }),
   z.object({ action: z.literal("retry"), id: z.string().max(64), mode: z.enum(["resume", "fresh"]).optional() }),
   z.object({ action: z.literal("await_export"), id: z.string().max(64) }),
+  z.object({ action: z.literal("complete"), id: z.string().max(64) }),
   z.object({ action: z.literal("criteria"), text: z.string().max(50_000) }),
   z.object({ action: z.literal("fire") }),
   z.object({ action: z.literal("token"), token: z.string().max(400) }),
@@ -145,6 +148,12 @@ export async function POST(request: Request) {
           .map((pg) => ({ slug: pg.slug, label: pg.label, title: `${set.name} - ${pg.label}`, pageId: null, editorUrl: null, previewUrl: null }));
         if (pages.length === 0) return fail("Set chưa có trang HTML nào.", 409);
         await awaitExport(b.id, pages);
+      }
+      else if (b.action === "complete") {
+        const job = await jobOf(b.id);
+        if (!job) return fail("Không tìm thấy bộ này.", 404);
+        const set = job.setId ? await getRepo().getCollectionSet(job.setId) : null;
+        await completeJob(b.id, set ? set.pages.length : 0);
       }
       else if (b.action === "criteria") await saveCriteria(b.text);
       else if (b.action === "token") await saveTriggerToken(b.token);
