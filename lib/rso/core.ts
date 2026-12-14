@@ -181,11 +181,11 @@ function defaultNotify(t: Draft, cfg: RsoSettings): string {
   if (pages.length === 1) {
     const p = pages[0];
     const v = approx(p.visits);
-    const seen = v ? ` gets around **${v} visits a month**, but it` : "";
+    const seen = v ? ` (around **${v} visits a month**)` : "";
     body =
       p.count <= 1
-        ? `Your PageFly page for **${q(p.products[0] || p.title)}**${seen} is showing the product as **OUT OF STOCK**.\n\n**YOU'RE LOSING REVENUE — SHOPPERS WHO LAND THERE CAN'T PLACE AN ORDER.**${v ? ` That's **${v} visits a month** that can't turn into orders.` : ""}`
-        : `Your PageFly page${seen} has **${p.count} products OUT OF STOCK**, including **${p.products.slice(0, 2).map(q).join("** and **")}**.\n\n**YOU'RE LOSING REVENUE — SHOPPERS WHO LAND THERE CAN'T PLACE AN ORDER.**${v ? ` That's **${v} visits a month** that can't turn into orders.` : ""}`;
+        ? `Your PageFly page for **${q(p.products[0] || p.title)}**${seen} is currently showing the product as **out of stock**, so customers visiting it may not be able to purchase this product.`
+        : `Your PageFly page${seen} is currently showing **${p.count} products as out of stock**, including **${p.products.slice(0, 2).map(q).join("** and **")}**, so customers visiting it may not be able to purchase them.`;
     body += `\n\n🔗 The page: ${pageLink(t, p)}`;
   } else {
     const list = pages
@@ -195,18 +195,17 @@ function defaultNotify(t: Draft, cfg: RsoSettings): string {
         return `• **${q(p.products[0] || p.title)}**${v ? ` (~${v} visits/month)` : ""}: ${pageLink(t, p)}`;
       })
       .join("\n");
-    const total = approx(t.visits);
     body =
-      `**${pages.length} of your PageFly pages** are showing products as **OUT OF STOCK**:\n\n${list}` +
+      `**${pages.length} of your PageFly pages** are currently showing products as **out of stock**:\n\n${list}` +
       (pages.length > 5 ? `\n• …and ${pages.length - 5} more` : "") +
-      `\n\n**YOU'RE LOSING REVENUE — SHOPPERS WHO LAND ON THESE PAGES CAN'T PLACE AN ORDER.**${total ? ` Together that's **${total} visits a month** that can't turn into orders.` : ""}`;
+      `\n\nCustomers visiting these pages may not be able to purchase these products.`;
   }
   return (
     `Hi **${storeName(t)}** 👋\n\n` +
-    `This is **${cfg.sender_name}** from the PageFly team. While checking your store, we found an issue that is ⚠️ **costing you sales right now**.\n\n` +
+    `This is **${cfg.sender_name}** from the PageFly team. While reviewing your store, we noticed something on your PageFly ${pages.length > 1 ? "pages" : "page"} that **may be affecting your sales**.\n\n` +
     `${body}\n\n` +
-    `👉 **Please fix it as soon as you can:** restock ${many ? "these products" : "the product"}, **point visitors to ${many ? "similar products" : "a similar product"}**, or **turn on back-in-stock notifications** — every day it stays this way means lost orders${seasonHook()}.\n\n` +
-    `Reply here if you'd like a hand — we're happy to help 🙂\n\n` +
+    `👉 **We recommend checking** whether ${many ? "these products" : "the product"} can be restocked. If that will take some time, you could **point visitors to ${many ? "similar products" : "a similar product"} that ${many ? "are" : "is"} in stock** or **turn on back-in-stock notifications**, as this could lead to missed purchase opportunities${seasonHook()}.\n\n` +
+    `If ${many ? "these products are" : "this product is"} intentionally unavailable, please feel free to ignore this message. And if you'd like a hand, just reply here — we're happy to help 🙂\n\n` +
     sign(cfg)
   );
 }
@@ -230,7 +229,7 @@ function defaultReview(t: Draft & { id?: string }, cfg: RsoSettings, where: Revi
 }
 
 /* The follow-up, when the storefront still shows the product out of stock:
-   the same Crisp form, firmer — the page, the product still out, restock first. */
+   the same Crisp form and the same advisory tone — the page, the product still out, restock first. */
 export function composeReminder(t: Draft, still: PageStock[], cfg: RsoSettings): string {
   const pages = still.length ? still : t.pages.map((p) => ({ title: p.title, path: p.path, state: "out" as const, out: p.products.slice(0, 1) }));
   const byPath = new Map(t.pages.map((p) => [p.path, p]));
@@ -241,15 +240,14 @@ export function composeReminder(t: Draft, still: PageStock[], cfg: RsoSettings):
     return `• **${names}**${v ? ` (~${v} visits/month)` : ""}: https://${t.store_domain}${s.path}`;
   };
   const one = pages.length === 1;
-  const total = approx(t.visits);
   return (
     `Hi **${storeName(t)}** 👋\n\n` +
     `This is **${cfg.sender_name}** from the PageFly team, following up on our earlier message.\n\n` +
-    `We just checked your store again, and ${one ? "this PageFly page is" : "these PageFly pages are"} **STILL SHOWING OUT OF STOCK**:\n\n` +
+    `We checked your store again, and ${one ? "this PageFly page is" : "these PageFly pages are"} **still showing products as out of stock**:\n\n` +
     `${pages.slice(0, 5).map(line).join("\n")}${pages.length > 5 ? `\n• …and ${pages.length - 5} more` : ""}\n\n` +
-    `**SHOPPERS WHO LAND THERE STILL CAN'T PLACE AN ORDER.**${total ? ` That's **${total} visits a month** going to waste` : " Every visit there is a lost sale"}${seasonHook()}.\n\n` +
-    `👉 **Please prioritize restocking ${one && (pages[0].out.length || 1) === 1 ? "this product" : "these products"}** so your customers can buy again. If that will take a while, **swap in a similar product that is in stock** or **turn on back-in-stock notifications** in the meantime.\n\n` +
-    `Reply here and we'll gladly help you set it up 🙂\n\n` +
+    `Customers visiting ${one ? "this page" : "these pages"} may still not be able to purchase ${one && (pages[0].out.length || 1) === 1 ? "this product" : "these products"}, which could lead to missed purchase opportunities${seasonHook()}.\n\n` +
+    `👉 **We recommend restocking ${one && (pages[0].out.length || 1) === 1 ? "this product" : "these products"}** when you can. If that will take a while, **a similar product that is in stock** or **back-in-stock notifications** can help in the meantime.\n\n` +
+    `If this is intentional, please feel free to ignore this message. Otherwise, reply here and we'll gladly help you set it up 🙂\n\n` +
     sign(cfg)
   );
 }
@@ -729,7 +727,7 @@ export type JobState = {
    current form (nothing pending was sent; an admin's edit is sent with its
    approval, never stored while pending). Bump MSG_VERSION when the built-in
    messages change. */
-const MSG_VERSION = "crisp-v6-review-click";
+const MSG_VERSION = "crisp-v7-advisory-tone";
 
 export async function refreshPendingMessages(): Promise<number> {
   if ((await getState<string>("msg_version")) === MSG_VERSION) return 0;
