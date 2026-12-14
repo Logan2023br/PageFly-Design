@@ -86,6 +86,8 @@ alter table rso_targets add column if not exists reminder_read_at timestamptz;
 -- clicks on the review link (/rv/{id}) in the review request
 alter table rso_targets add column if not exists review_clicks int not null default 0;
 alter table rso_targets add column if not exists review_clicked_at timestamptz;
+-- when the customer read the review request on Crisp
+alter table rso_targets add column if not exists review_read_at timestamptz;
 -- where the review request points: shopify (the app's review form) | trustpilot (they already reviewed the app)
 alter table rso_targets add column if not exists review_where text;
 create index if not exists rso_targets_domain on rso_targets (store_domain, created_at desc);

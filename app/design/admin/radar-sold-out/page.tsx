@@ -66,7 +66,14 @@ export default async function RsoPage(props: PageProps<"/design/admin/radar-sold
     step("upgraded", "Đã nâng cấp", f.upgraded, f.sent, `${f.upgraded_organic} organic · ${f.upgraded_normal} thường${f.upgraded_mrr ? ` · +$${Math.round(f.upgraded_mrr)}` : ""}`),
     step("restocked", "Đã nhập hàng", f.restocked, f.checked),
     step("review_asked", "Đã xin review", f.review_asked, f.restocked),
-    step("review_clicked", "Đã click review", f.review_clicked, f.review_asked, f.review_clicks > f.review_clicked ? `${fmt(f.review_clicks)} lượt click` : undefined),
+    step("review_read", "Đã xem tin xin review", f.review_read, f.review_asked),
+    step(
+      "review_clicked",
+      "Đã click review",
+      f.review_clicked,
+      f.review_asked,
+      [`${pct(f.review_clicked, f.review_read)} số đã xem`, f.review_clicks > f.review_clicked ? `${fmt(f.review_clicks)} lượt click` : ""].filter(Boolean).join(" · "),
+    ),
     step("reviewed", "Đã review", f.reviewed, f.review_asked),
   ];
 
@@ -274,7 +281,12 @@ function Card({ t, todo }: { t: RsoTarget; todo: boolean }) {
               Kiểm tra {short(t.stock_checked_at)}: {t.stock_state === "out" ? "vẫn hết hàng" : t.stock_state === "in" ? "đã có hàng" : "không đọc được"}
             </span>
           )}
-          {t.review_asked_at && <span>Xin review{t.review_where === "trustpilot" ? " Trustpilot" : ""} {short(t.review_asked_at)}</span>}
+          {t.review_asked_at && (
+            <span>
+              Xin review{t.review_where === "trustpilot" ? " Trustpilot" : ""} {short(t.review_asked_at)}
+              {t.review_read_at ? " · đã xem" : ""}
+            </span>
+          )}
           {t.review_clicked_at && (
             <span className="text-pf-success">
               Đã click link review {short(t.review_clicked_at)}

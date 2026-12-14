@@ -566,6 +566,11 @@ export async function track(t: RsoTarget, cfg: RsoSettings): Promise<void> {
     const r = ours.find((m) => m.read && (m.timestamp ?? 0) >= after)?.timestamp;
     if (r) set("reminder_read_at", new Date(r).toISOString());
   }
+  if (t.review_asked_at && !t.review_read_at) {
+    const after = new Date(t.review_asked_at).getTime() - 60_000;
+    const r = ours.find((m) => m.read && (m.timestamp ?? 0) >= after)?.timestamp;
+    if (r) set("review_read_at", new Date(r).toISOString());
+  }
   if (fresh.length) {
     const last = fresh[fresh.length - 1];
     set("reply_seen_at", new Date(last.timestamp!).toISOString());
@@ -762,7 +767,11 @@ export async function runJob(force = false): Promise<JobState | null> {
     if (due("track", TRACK_EVERY_MS)) {
       const { rows } = await (await db()).query<RsoTarget>(
         `select * from rso_targets where status = 'sent' and session_id is not null
-           and sent_at > now() - interval '45 days' and stage not in ('stopped', 'reviewed', 'no_review') order by tracked_at nulls first limit 60`,
+           and sent_at > now() - interval '45 days'
+           and (stage not in ('stopped', 'reviewed', 'no_review')
+                /* a review request not seen read yet: still looked at, to know it was read */
+                or (stage = 'no_review' and review_read_at is null))
+         order by tracked_at nulls first limit 60`,
       );
       for (const t of rows) await track(t, cfg).catch((err) => state.errors.push(`track ${t.store_domain}: ${err instanceof Error ? err.message : err}`));
       state.tracked = rows.length;

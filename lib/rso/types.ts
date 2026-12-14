@@ -112,6 +112,8 @@ export type RsoTarget = {
   review_where: string | null;
   review_clicks: number;
   review_clicked_at: string | null;
+  /** when the customer read the review request on Crisp */
+  review_read_at: string | null;
   created_at: string;
   updated_at: string;
 };

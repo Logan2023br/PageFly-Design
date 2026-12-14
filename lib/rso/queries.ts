@@ -38,6 +38,7 @@ export type Funnel = {
   stock_in: number;
   stock_unknown: number;
   remind_read: number;
+  review_read: number;
   remind_replied: number;
   remind_eligible: number;
   review_clicked: number;
@@ -68,6 +69,7 @@ export async function funnel(): Promise<Funnel> {
            count(*) filter (where stock_state = 'in')::int as stock_in,
            count(*) filter (where stock_state = 'unknown')::int as stock_unknown,
            count(*) filter (where reminder_read_at is not null)::int as remind_read,
+           count(*) filter (where review_read_at is not null)::int as review_read,
            count(*) filter (where review_clicked_at is not null)::int as review_clicked,
            coalesce(sum(review_clicks), 0)::int as review_clicks,
            count(*) filter (where status = 'sent' and reminder_status is null and stage in ('waiting','replied','still_out','manual')
@@ -100,6 +102,7 @@ export const FUNNEL_FILTERS = {
   upgraded: { label: "Đã nâng cấp", where: "upgraded_at is not null", order: "upgraded_at desc" },
   restocked: { label: "Đã nhập hàng", where: "restocked_at is not null", order: "restocked_at desc" },
   review_asked: { label: "Đã xin review", where: "review_asked_at is not null", order: "review_asked_at desc" },
+  review_read: { label: "Đã xem tin xin review", where: "review_read_at is not null", order: "review_read_at desc" },
   review_clicked: { label: "Đã click link review", where: "review_clicked_at is not null", order: "review_clicked_at desc" },
   reviewed: { label: "Đã review", where: "reviewed_at is not null", order: "reviewed_at desc" },
 } as const;
