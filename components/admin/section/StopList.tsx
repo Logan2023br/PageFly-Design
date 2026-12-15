@@ -7,10 +7,11 @@ import { Button } from "../../ui";
    every section; the list is read from and saved to /api/admin/stoplist. */
 
 type Entry = { store_domain: string; note: string | null; added_by: string | null; added_at: string };
-type GlobalSource = { source: "sheet" | "crisp"; ok_at: string | null; error: string | null; error_at: string | null; emails: number; domains: number };
+type GlobalSource = { source: "sheet" | "crisp" | "badreview"; ok_at: string | null; error: string | null; error_at: string | null; emails: number; domains: number };
 type Global = { domains: number; sources: GlobalSource[] } | { error: string };
 
 const SHEET_URL = "https://docs.google.com/spreadsheets/d/1rekvRuOUVzN_6AHnur8L2lXzvQbPbdJMXtl2VmbUGww/edit#gid=930660935";
+const BAD_REVIEW_URL = "https://docs.google.com/spreadsheets/d/1G0w06b7C1rKRuowV7E1CwSbh_n9s3CPDWVAKQFOsVpg/edit#gid=1399801610";
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" }) : "chưa lần nào");
 
 const field =
@@ -153,17 +154,21 @@ function GlobalLine({ global }: { global: Global | null }) {
   if (!global) return null;
   if ("error" in global)
     return <p className="rounded-pf-md border border-pf-danger/40 bg-pf-danger/10 px-3 py-2 text-[12px] text-pf-danger">Danh sách dừng chung: không đọc được — {global.error}</p>;
-  const label = { sheet: "Sheet Unsubscribe", crisp: "Crisp segment stop-email" } as const;
+  const label = { sheet: "Sheet Unsubscribe", crisp: "Crisp segment stop-email", badreview: "Sheet Bad review" } as const;
   return (
     <div className="grid gap-1 rounded-pf-md border border-pf-border bg-pf-bg-deep px-3 py-2 text-[12px] text-pf-muted">
       <p>
         <span className="font-semibold text-pf-text">Danh sách dừng chung</span> · {global.domains} store — áp dụng cho mọi mục, cộng thêm danh sách riêng bên dưới. Nguồn:{" "}
         <a href={SHEET_URL} target="_blank" rel="noreferrer" className="underline hover:text-pf-text">
           tab Unsubscribe
+        </a>
+        ,{" "}
+        <a href={BAD_REVIEW_URL} target="_blank" rel="noreferrer" className="underline hover:text-pf-text">
+          sheet Bad review
         </a>{" "}
         và các hội thoại Crisp có segment <span className="font-mono">stop-email</span> (email trong đó chặn mọi store mang email ấy). Cập nhật 10 phút một lần.
       </p>
-      {(["sheet", "crisp"] as const).map((k) => {
+      {(["sheet", "badreview", "crisp"] as const).map((k) => {
         const s = global.sources.find((x) => x.source === k);
         return (
           <p key={k} className={s?.error ? "text-pf-danger" : ""}>

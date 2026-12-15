@@ -321,6 +321,20 @@ export async function readSheetValues(sheetId: string, range: string, serviceAcc
   return body.values ?? [];
 }
 
+/** A tab's title from its gid (the number after #gid= in the sheet's link). */
+export async function sheetTabTitle(sheetId: string, gid: number, serviceAccount: string): Promise<string> {
+  const token = await serviceAccountToken(serviceAccount);
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=sheets.properties(sheetId,title)`, {
+    headers: { authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Sheets API returned ${res.status}${res.status === 403 || res.status === 404 ? ` (chưa share sheet cho ${serviceAccountEmail(serviceAccount) ?? "service account"})` : ""}`);
+  const body = (await res.json()) as { sheets?: { properties: { sheetId: number; title: string } }[] };
+  const tab = body.sheets?.find((t) => t.properties.sheetId === gid);
+  if (!tab) throw new Error(`Không thấy tab gid=${gid} trong sheet`);
+  return tab.properties.title;
+}
+
 async function fetchViaCsv(url: string): Promise<string[][]> {
   const res = await fetch(url, { cache: "no-store", redirect: "follow" });
   if (!res.ok) throw new Error(`CSV source returned ${res.status}`);
