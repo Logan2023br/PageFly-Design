@@ -138,8 +138,17 @@ let running: Promise<BackupResult[]> | null = null;
 
 export const lastBackup = () => ({ running: running !== null, results: last });
 
-export function cell(v: unknown): { value: string | number | boolean; cut: boolean } {
+/**
+ * A value as a cell. A JSON column (`json`) is always written as JSON text —
+ * "" as `""`, "abc" as `"abc"`, 10 as `10` — so it reads back as the same
+ * JSON value; an empty cell is SQL null.
+ */
+export function cell(v: unknown, json = false): { value: string | number | boolean; cut: boolean } {
   if (v === null || v === undefined) return { value: "", cut: false };
+  if (json) {
+    const s = JSON.stringify(v);
+    return s.length > CELL_MAX ? { value: `${s.slice(0, CELL_MAX)}…[cắt, ${s.length} ký tự]`, cut: true } : { value: s, cut: false };
+  }
   if (typeof v === "number") return { value: Number.isFinite(v) ? v : String(v), cut: false };
   if (typeof v === "boolean") return { value: v, cut: false };
   if (typeof v === "bigint") return { value: v.toString(), cut: false };
@@ -235,9 +244,11 @@ async function backupWorkflow(w: Workflow, key: string): Promise<BackupResult> {
         } else {
           const q = await p.query(`select * from ${table} order by 1`);
           const names = q.fields.map((f) => f.name);
+          /* json (114) and jsonb (3802) columns */
+          const json = new Set(q.fields.filter((f) => f.dataTypeID === 114 || f.dataTypeID === 3802).map((f) => f.name));
           const body = q.rows.map((r) =>
             names.map((n) => {
-              const c = cell((r as Record<string, unknown>)[n]);
+              const c = cell((r as Record<string, unknown>)[n], json.has(n));
               if (c.cut) res.cut++;
               return c.value;
             }),

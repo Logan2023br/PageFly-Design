@@ -71,6 +71,8 @@ type TableState = {
   /** primary-key value (JSON) → its 1-based row in the tab */
   rows: Map<string, number>;
   pk: string[];
+  /** json / jsonb columns, written as JSON text */
+  json: Set<string>;
 };
 
 /*
@@ -357,6 +359,9 @@ async function primaryKey(p: PGlite, table: string): Promise<string[]> {
 }
 
 function parsed(v: unknown, c: Column): unknown {
+  /* a JSON column that may not be null: an empty cell was the empty string
+     (written before JSON columns were written as JSON text) */
+  if ((v === "" || v === null || v === undefined) && c.isJson && !c.nullable && !c.hasDefault) return "";
   if (v === "" || v === null || v === undefined) return undefined;
   if (c.isArray || c.isJson) {
     if (typeof v !== "string") return v;
@@ -416,7 +421,7 @@ async function loadTable(p: PGlite, table: string): Promise<void> {
   const pk = await primaryKey(p, table);
   const tab = await readTab(place);
   await p.exec(`delete from ${table}`);
-  const state: TableState = { place, header: tab?.header.length ? tab.header : cols.map((c) => c.name), rows: new Map(), pk };
+  const state: TableState = { place, header: tab?.header.length ? tab.header : cols.map((c) => c.name), rows: new Map(), pk, json: new Set(cols.filter((c) => c.isJson).map((c) => c.name)) };
   if (tab) {
     const byName = new Map(cols.map((c) => [c.name, c]));
     /* rows grouped by which columns they carry, so a missing value takes the column's default */
@@ -531,8 +536,8 @@ async function writeChanges(changes: Change[]): Promise<void> {
         }
       } else if (at) {
         for (const [i, col] of st.header.entries()) {
-          const before = f.before ? cell(f.before[col]).value : undefined;
-          const now = cell(row[col]).value;
+          const before = f.before ? cell(f.before[col], st.json.has(col)).value : undefined;
+          const now = cell(row[col], st.json.has(col)).value;
           if (f.before && before === now) continue;
           w.push({ range: `${a1(st.place.tab)}!${colName(i + 1)}${at}`, values: [[now]] });
         }
@@ -556,7 +561,7 @@ async function writeChanges(changes: Change[]): Promise<void> {
       a.st.place.sheetId,
       `/values/${encodeURIComponent(`${a1(a.st.place.tab)}!A1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
       k,
-      { values: a.rows.map((row) => a.st.header.map((h) => cell(row[h]).value)) },
+      { values: a.rows.map((row) => a.st.header.map((h) => cell(row[h], a.st.json.has(h)).value)) },
     );
     const first = Number(/![A-Z]+(\d+)/.exec(r.updates?.updatedRange ?? "")?.[1] ?? NaN);
     if (Number.isFinite(first)) a.keys.forEach((pkKey, i) => a.st.rows.set(pkKey, first + i));

@@ -181,7 +181,7 @@ async function main() {
       check(seen.rows[0].status === "sent", "the pool sees the transaction's own write from inside it");
     });
     await p.query("delete from ursp_targets where store_domain = 'gone.myshopify.com'");
-    await settings.saveUrspSettings({ offer_days: 5 });
+    await settings.saveUrspSettings({ offer_days: 5, recap_template: "", active_subject: "Hello 10" });
     await stoplist.addStopped("ursp", "stop-me.myshopify.com", "test", "admin");
     let rolled = false;
     await ursp.tx(async (c) => {
@@ -206,13 +206,22 @@ async function main() {
     check(!tab(URSP, "Danh sách store").some((r) => r?.includes("oops")), "the rolled-back write never reached the sheet");
   } else {
     console.log("run 2 — the server starts again on the same sheets");
+    /* as the first copy wrote them: a JSON value as a bare cell — an empty string empty, a string unquoted */
+    const cfgTab = tab(URSP, "Cài đặt");
+    const vcol = headerOf(cfgTab).indexOf("value");
+    for (const r of cfgTab.slice(1)) {
+      if (r?.[0] === "recap_template") r[vcol] = "";
+      if (r?.[0] === "active_subject") r[vcol] = "Hello 10";
+    }
     const p = await ursp.db();
     const rows = (await p.query("select * from ursp_targets order by id")).rows;
     check(rows.length === 2, "both rows read back (the deleted one is gone)", rows.map((r) => r.store_domain));
     const a = rows.find((r) => r.store_domain === "a.myshopify.com")!;
     check(a.status === "sent" && /Z$/.test(a.sent_at) && a.pages_published === 12, "status, time and number as written", { s: a.status, t: a.sent_at, n: a.pages_published });
     check(a.source?.k === "v" && a.source?.n === 1, "JSON read back as an object", a.source);
-    check((await settings.getUrspSettings()).offer_days === 5, "the saved setting read back");
+    const cfg = await settings.getUrspSettings();
+    check(cfg.offer_days === 5, "the saved setting read back");
+    check(cfg.recap_template === "" && cfg.active_subject === "Hello 10", "an empty and a plain-text JSON setting, as the first copy wrote them, read back", { t: cfg.recap_template, s: cfg.active_subject });
     check(await stoplist.isStopped("ursp", "stop-me.myshopify.com"), "the stop list read back");
     const ev = (await p.query("select count(*)::int as n from ursp_events")).rows[0].n;
     check(ev === 1, "the event read back once", ev);
