@@ -43,7 +43,7 @@ create index if not exists sale_sheet_rows_waiting on sale_sheet_rows (id) where
 `;
 
 let ensured: Promise<void> | null = null;
-async function db() {
+export async function db() {
   const p = await upsellDb();
   if (!ensured) {
     ensured = p.query(SCHEMA).then(

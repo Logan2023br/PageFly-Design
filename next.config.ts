@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
      does let any page on the listed domains read your dev assets while the
      tunnel is open, which is the reason the block exists — keep the list to
      what you actually use. */
+  /* PGlite (the upsells' in-memory Postgres over Google Sheets, lib/sheetStore.ts)
+     loads its WebAssembly from its own package folder: required as is, not bundled. */
+  serverExternalPackages: ["@electric-sql/pglite"],
+
   /* No "X-Powered-By: Next.js": it tells a scanner which advisories to try. */
   poweredByHeader: false,
 

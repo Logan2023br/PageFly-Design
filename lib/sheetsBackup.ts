@@ -1,5 +1,5 @@
 import "server-only";
-import { db as upsellDb } from "@/lib/upsell/db";
+import { Pool } from "pg";
 import { databaseUrl } from "@/lib/db";
 import { sheetsWrite } from "@/lib/sheet";
 
@@ -124,12 +124,21 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type TableResult = { table: string; tab: string; rows: number; columns: number; cut: number; error: string | null };
 export type BackupResult = { workflow: string; label: string; sheetId: string; at: string; tables: TableResult[]; error: string | null };
 
+/* Postgres itself, never the upsells' pool: on the sheets store (UPSELL_STORE=sheets)
+   that pool IS the sheets, and the copy is made only from the database. */
+let pgPool: Pool | null = null;
+function postgres(): Pool {
+  const url = databaseUrl();
+  if (!url) throw new Error("Không có DATABASE_URL");
+  return (pgPool ??= new Pool({ connectionString: url, ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: false }, max: 2 }));
+}
+
 let last: BackupResult[] = [];
 let running: Promise<BackupResult[]> | null = null;
 
 export const lastBackup = () => ({ running: running !== null, results: last });
 
-function cell(v: unknown): { value: string | number | boolean; cut: boolean } {
+export function cell(v: unknown): { value: string | number | boolean; cut: boolean } {
   if (v === null || v === undefined) return { value: "", cut: false };
   if (typeof v === "number") return { value: Number.isFinite(v) ? v : String(v), cut: false };
   if (typeof v === "boolean") return { value: v, cut: false };
@@ -147,7 +156,7 @@ async function tabs(sheetId: string, key: string): Promise<Map<string, number>> 
   return new Map((m.sheets ?? []).map((s) => [s.properties.title, s.properties.sheetId]));
 }
 
-const a1 = (title: string) => `'${title.replace(/'/g, "''")}'`;
+export const a1 = (title: string) => `'${title.replace(/'/g, "''")}'`;
 
 /** Clear the tab (made if missing), size it to the data, write header + rows in chunks. */
 async function writeTab(
@@ -215,7 +224,7 @@ async function backupWorkflow(w: Workflow, key: string): Promise<BackupResult> {
   const out: BackupResult = { workflow: w.key, label: w.label, sheetId: w.sheetId, at, tables: [], error: null };
   if (!w.sheetId) return { ...out, error: "Chưa có file sheet" };
   try {
-    const p = await upsellDb();
+    const p = postgres();
     const have = await tabs(w.sheetId, key);
     for (const [i, { table, tab }] of w.tables.entries()) {
       const res: TableResult = { table, tab, rows: 0, columns: 0, cut: 0, error: null };
@@ -263,8 +272,11 @@ async function backupWorkflow(w: Workflow, key: string): Promise<BackupResult> {
   return out;
 }
 
-/** Every workflow's tables to its sheet, one workflow after another. */
-export async function runSheetsBackup(): Promise<BackupResult[]> {
+/** Every workflow's tables to its sheet, one workflow after another. Never on
+    the sheets store, past the move (lib/sheetStore.ts makes the last copy itself). */
+export async function runSheetsBackup(opts: { move?: boolean } = {}): Promise<BackupResult[]> {
+  if (!opts.move && process.env.UPSELL_STORE?.trim().toLowerCase() === "sheets")
+    throw new Error("Đang dùng Google Sheets làm nơi lưu: không chép từ database đè lên nữa");
   running ??= (async () => {
     try {
       const key = sa();
@@ -288,6 +300,8 @@ let timer: NodeJS.Timeout | null = null;
 
 /** Two minutes after the server starts, then every 6 hours — only with a database and a service account. */
 export function startSheetsBackupTimer(): void {
+  /* once the sheets are the store, a copy from the database would overwrite them */
+  if (process.env.UPSELL_STORE?.trim().toLowerCase() === "sheets") return;
   if (timer || !databaseUrl() || !sa() || !WORKFLOWS.some((w) => w.sheetId)) return;
   const tick = () => void runSheetsBackup().catch((err) => console.error("[sheets-backup]", err));
   setTimeout(tick, 2 * 60 * 1000).unref?.();

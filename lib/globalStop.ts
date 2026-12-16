@@ -67,7 +67,7 @@ create table if not exists global_stop_state (
 `;
 
 let ensured: Promise<void> | null = null;
-async function db(): Promise<Pool> {
+export async function db(): Promise<Pool> {
   const p = await upsellDb();
   if (!ensured) {
     ensured = p.query(SCHEMA).then(

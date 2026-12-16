@@ -45,7 +45,7 @@ create table if not exists upsell_stoplist (
 
 let ensured: Promise<void> | null = null;
 
-async function db() {
+export async function db() {
   const p = await upsellDb();
   if (!ensured) {
     ensured = p.query(SCHEMA).then(

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.116.0",
+    "@electric-sql/pglite": "^0.6.3",
     "fflate": "^0.8.3",
     "framer-motion": "^12.43.0",
     "html-to-image": "^1.11.13",

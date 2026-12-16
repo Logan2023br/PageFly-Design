@@ -1,8 +1,10 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 import { Pool, types, type PoolClient } from "pg";
 import { databaseUrl } from "@/lib/db";
 import { UpsellError } from "./types";
+import { sheetMode, sheetPool, sheetTx } from "@/lib/sheetStore";
 
 /* ==========================================================================
    Upsell's own pool, against the same database as everything else.
@@ -40,10 +42,12 @@ let pool: Pool | null = null;
 let ensured: Promise<void> | null = null;
 
 export function hasUpsellDatabase(): boolean {
-  return databaseUrl() !== null;
+  return sheetMode() || databaseUrl() !== null;
 }
 
 function getPool(): Pool {
+  /* UPSELL_STORE=sheets: Google Sheets, through an in-memory Postgres (lib/sheetStore.ts) */
+  if (sheetMode()) return (pool ??= sheetPool());
   const url = databaseUrl();
   if (!url) throw new UpsellError("Upsell Build Pages needs Postgres — set DATABASE_URL.", 503);
   if (!pool) {
@@ -331,13 +335,47 @@ export type Db = Pick<PoolClient, "query">;
 export async function db(): Promise<Pool> {
   const p = getPool();
   await ensureSchema(p);
+  if (sheetMode()) await warmAll();
   return p;
+}
+
+/* On the sheets store a table exists only once its workflow's schema has run,
+   and a query from elsewhere (the badges, the notifications) may come first:
+   every upsell's schema runs on the first use of any. */
+const warming = new AsyncLocalStorage<true>();
+let warmed: Promise<void> | null = null;
+async function warmAll(): Promise<void> {
+  if (warming.getStore()) return;
+  warmed ??= warming.run(true, async () => {
+    const mods = await Promise.all([
+      import("@/lib/ursp/db"),
+      import("@/lib/rso/db"),
+      import("@/lib/nff/db"),
+      import("@/lib/ucp2/db"),
+      import("@/lib/storeSetUpsell/db"),
+      import("@/lib/reports/store"),
+      import("@/lib/stoplist"),
+      import("@/lib/globalStop"),
+      import("@/lib/saleSheet"),
+    ]);
+    for (const m of mods) await m.db();
+  }).catch((err) => {
+    warmed = null;
+    throw err;
+  });
+  await warmed;
 }
 
 /** Run `fn` in one transaction. Every state change goes through here, so a
     status and the event recording it are written together or not at all. */
 export async function tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const p = await db();
+  return transaction(await db(), fn);
+}
+
+/** `fn` in one transaction on `p` — every workflow's tx helper. On the sheets
+    store, the transaction also holds its one connection for all fn calls. */
+export async function transaction<T>(p: Pool, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  if (sheetMode()) return sheetTx(fn);
   const c = await p.connect();
   try {
     await c.query("begin");

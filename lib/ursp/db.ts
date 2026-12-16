@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { Pool, PoolClient } from "pg";
-import { db as upsellDb, hasUpsellDatabase } from "@/lib/upsell/db";
+import { db as upsellDb, hasUpsellDatabase, transaction } from "@/lib/upsell/db";
 
 /* ==========================================================================
    Upsell Responsive — Logan offers BFMC customers a free review of every
@@ -332,19 +332,7 @@ export async function db(): Promise<Pool> {
 export type Db = Pick<PoolClient, "query">;
 
 export async function tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  const p = await db();
-  const c = await p.connect();
-  try {
-    await c.query("begin");
-    const out = await fn(c);
-    await c.query("commit");
-    return out;
-  } catch (err) {
-    await c.query("rollback").catch(() => undefined);
-    throw err;
-  } finally {
-    c.release();
-  }
+  return transaction(await db(), fn);
 }
 
 export async function logEvent(c: Db, targetId: number | string, type: string, actor: string, detail?: Record<string, unknown> | null): Promise<void> {
