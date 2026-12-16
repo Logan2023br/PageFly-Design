@@ -409,23 +409,20 @@ export async function setAdminSession(username?: string, account?: string, pv?: 
 
 export type AdminIdentity = {
   username: string | null;
-  /** null for the owner, who is configured rather than stored */
+  /** null for the owner, who is configured rather than stored; "sm2" for Shift Manager's key */
   accountId: string | null;
   sections: AdminSection[];
 };
 
-/**
- * Who is signed in to admin, and what they may open — or null.
- *
- * AN ACCOUNT IS READ FRESH, not from the cookie: deleting an account or taking
- * a section away holds from its next request, not when its cookie runs out.
- * Cached for the request, so a page and its guards cost one lookup.
- */
 /* Shift Manager (SM2) shows the Collection pages screens and calls these admin
    APIs from its server with X-SM2-Key = SM2_API_KEY. The key opens the
    "collections" section only (and "analytics" for a tile's detail drawer);
-   every other admin screen still needs the cookie. Unset SM2_API_KEY → off. */
+   every other admin screen still needs the cookie. Unset SM2_API_KEY → off.
+
+   NOT THE OWNER: the owner is the one identity with accountId null (owner-only
+   routes check exactly that), so the key gets an id of its own. */
 const SM2_SECTIONS: AdminSection[] = ["collections", "analytics"];
+const SM2_ACCOUNT = "sm2";
 async function sm2Admin(): Promise<AdminIdentity | null> {
   const expected = process.env.SM2_API_KEY ?? "";
   if (expected.length < 32) return null;
@@ -434,9 +431,16 @@ async function sm2Admin(): Promise<AdminIdentity | null> {
   const a = createHmac("sha256", "sm2").update(given).digest();
   const b = createHmac("sha256", "sm2").update(expected).digest();
   if (!timingSafeEqual(a, b)) return null;
-  return { username: "Shift Manager", accountId: null, sections: SM2_SECTIONS };
+  return { username: "Shift Manager", accountId: SM2_ACCOUNT, sections: SM2_SECTIONS };
 }
 
+/**
+ * Who is signed in to admin, and what they may open — or null.
+ *
+ * AN ACCOUNT IS READ FRESH, not from the cookie: deleting an account or taking
+ * a section away holds from its next request, not when its cookie runs out.
+ * Cached for the request, so a page and its guards cost one lookup.
+ */
 export const readAdmin = cache(async (): Promise<AdminIdentity | null> => {
   const sm2 = await sm2Admin();
   if (sm2) return sm2;
