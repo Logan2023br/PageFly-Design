@@ -263,7 +263,7 @@ export function RecentRecap({ rows }: { rows: Awaited<ReturnType<typeof recentRe
           gửi vào ticket support hay hội thoại khách đã có (các hội thoại đó vẫn hiện ở từng store). Tin nhắc lại và tin xin review đi tiếp trong hội thoại mới này.
         </p>
         <p>
-          <strong className="text-pf-text">Cả hai:</strong> Shopify trả phí (không dev / partner / trial), không quá max_published_pages page publish, chưa gỡ app, mỗi
+          <strong className="text-pf-text">Cả hai:</strong> Shopify trả phí (không dev / partner / trial), không quá max_published_pages page publish (0 = không giới hạn, mặc định từ 16/12), chưa gỡ app, mỗi
           store chỉ nhận 1 tin mời. Khách đã xem mà sau followup_after_hours giờ (mặc định 24) chưa trả lời: 1 tin nhắc lại — miễn phí, chỉ trong tháng 11. Khách reply: note mention Logan trên ticket, Haiku đọc ý (đồng ý / từ chối / hỏi thêm) và mức hài lòng. Sau đó theo dõi nâng cấp (AC2)
           và review 5★ (app_review trên Crisp) — so với lúc bấm Đã xử lý xong.
         </p>

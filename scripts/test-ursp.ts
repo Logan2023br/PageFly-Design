@@ -206,7 +206,8 @@ async function main() {
 
   console.log("recap (only responsive)");
   check(cfg0.recap_only_responsive === 0, "by default every Recap row is taken");
-  await settings.saveUrspSettings({ recap_only_responsive: 1, ab_split: 0 });
+  check((await settings.getUrspSettings()).max_published_pages === 0, "no published-page limit by default");
+  await settings.saveUrspSettings({ recap_only_responsive: 1, ab_split: 0, max_published_pages: 10 });
   const sid = (n: number) => `session_aaaaaaaa-0000-0000-0000-${String(n).padStart(12, "0")}`;
   for (const [d, o] of [
     ["good.myshopify.com", {}],

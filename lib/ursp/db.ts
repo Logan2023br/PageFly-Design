@@ -235,6 +235,14 @@ begin
     update ursp_settings set value = '10'::jsonb where key = 'max_published_pages' and value::text in ('5', '"5"');
   end if;
 end $$;
+/* once: from 12-16 every store, however many pages it has published — a saved limit follows (0 = none) */
+do $$
+begin
+  if not exists (select 1 from ursp_state where key = '_once_max_pages_none_20261216') then
+    insert into ursp_state (key, value) values ('_once_max_pages_none_20261216', 'true'::jsonb);
+    update ursp_settings set value = '0'::jsonb where key = 'max_published_pages';
+  end if;
+end $$;
 /* once, 2026-11-24: "our experts", not "my team" / "our team", and no colon mid-sentence — in the messages not sent yet */
 do $$
 begin

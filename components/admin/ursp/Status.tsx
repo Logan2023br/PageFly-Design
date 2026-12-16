@@ -44,7 +44,9 @@ export function StatusBar({
           <Pill tone={over ? "bad" : "muted"}>
             {over ? "Hết hạn chương trình" : "Gửi tới hết"} {cfg.campaign_end.split("-").reverse().join("/")}
           </Pill>
-          <Pill tone="muted">≤ {cfg.max_published_pages} page publish · Shopify trả phí</Pill>
+          <Pill tone="muted">
+            {cfg.max_published_pages > 0 ? `≤ ${cfg.max_published_pages} page publish` : "Không giới hạn page publish"} · Shopify trả phí
+          </Pill>
         </>
       }
       detailsLabel="Chi tiết lần chạy (Recap, Active)"

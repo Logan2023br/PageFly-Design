@@ -46,7 +46,8 @@ import { SEGMENTS, SKIP_REASONS, URSP_PICS, isPic, unnumbered, type KnownConvers
               time) → the offer, in their latest Crisp conversation if they
               have one, else a new one (which reaches them by email).
 
-   Both: a paying Shopify plan, no more than max_published_pages published,
+   Both: a paying Shopify plan, no more than max_published_pages published
+   (0, the default since 12-16: any number),
    installed, and one message per store whatever the segment. Every store
    looked at is kept — sent, or skipped with the reason — so the screen can
    say how many were found, how many left out and why.
@@ -385,7 +386,7 @@ function storeRule(f: Facts, found: boolean, cfg: UrspSettings): { code: SkipCod
   if (!found) return { code: "no_ac2", reason: SKIP_REASONS.no_ac2 };
   if (f.status === "uninstalled") return { code: "uninstalled", reason: SKIP_REASONS.uninstalled };
   if (shopifyUnpaid(f.shopify_plan)) return { code: "shopify_unpaid", reason: `${SKIP_REASONS.shopify_unpaid}: ${f.shopify_plan || "không rõ"}` };
-  if (f.pages_published !== null && f.pages_published > cfg.max_published_pages)
+  if (cfg.max_published_pages > 0 && f.pages_published !== null && f.pages_published > cfg.max_published_pages)
     return { code: "too_many_pages", reason: `${f.pages_published} page publish (tối đa ${cfg.max_published_pages})` };
   return null;
 }
