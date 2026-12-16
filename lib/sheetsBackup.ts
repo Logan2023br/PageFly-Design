@@ -26,37 +26,91 @@ import { sheetsWrite } from "@/lib/sheet";
    "[N bytes]" — there are none in the upsell tables today.
    ========================================================================== */
 
-export type Workflow = { key: string; label: string; sheetId: string; tables: string[] };
+/** A table and the tab it is written to — a plain name, not the table's. */
+export type Table = { table: string; tab: string };
+export type Workflow = { key: string; label: string; sheetId: string; tables: Table[] };
+
+const t = (table: string, tab: string): Table => ({ table, tab });
+const EVENTS = "Lịch sử hoạt động";
+const SETTINGS = "Cài đặt";
+const STATE = "Trạng thái hệ thống";
 
 export const WORKFLOWS: Workflow[] = [
   {
     key: "ursp",
     label: "Upsell Responsive",
     sheetId: "1gcWlQtmHiCd02mptQzOAAk3_igc4hRgrIq71ApGLFMU",
-    tables: ["ursp_targets", "ursp_notes", "ursp_events", "ursp_recap_rows", "ursp_categories", "ursp_settings", "ursp_state"],
+    tables: [
+      t("ursp_targets", "Danh sách store"),
+      t("ursp_notes", "Ghi chú team"),
+      t("ursp_events", EVENTS),
+      t("ursp_recap_rows", "Ticket Recap"),
+      t("ursp_categories", "Phân loại lỗi"),
+      t("ursp_settings", SETTINGS),
+      t("ursp_state", STATE),
+    ],
   },
-  { key: "rso", label: "Radar Sold Out", sheetId: "1ijihiBPoyCDalCRUzH_6gJY_NDlJMr9TMYTV-cU3XRc", tables: ["rso_targets", "rso_events", "rso_settings", "rso_state"] },
-  { key: "nff", label: "Feedback New Feature", sheetId: "1dARDMBaU3lVrizYbE4o04V7FE8xZ9MWxftiGDFyW9aU", tables: ["nff_targets", "nff_events", "nff_settings", "nff_state"] },
-  { key: "ucp2", label: "Upsell Collection Pages", sheetId: "1kCgSs7cAV3-XwBt01t9qdDZnksafKfpdD7d2S2icCk8", tables: ["ucp2_rows", "ucp2_events", "ucp2_state"] },
+  {
+    key: "rso",
+    label: "Radar Sold Out",
+    sheetId: "1ijihiBPoyCDalCRUzH_6gJY_NDlJMr9TMYTV-cU3XRc",
+    tables: [t("rso_targets", "Danh sách store"), t("rso_events", EVENTS), t("rso_settings", SETTINGS), t("rso_state", STATE)],
+  },
+  {
+    key: "nff",
+    label: "Feedback New Feature",
+    sheetId: "1dARDMBaU3lVrizYbE4o04V7FE8xZ9MWxftiGDFyW9aU",
+    tables: [t("nff_targets", "Danh sách store"), t("nff_events", EVENTS), t("nff_settings", SETTINGS), t("nff_state", STATE)],
+  },
+  {
+    key: "ucp2",
+    label: "Upsell Collection Pages",
+    sheetId: "1kCgSs7cAV3-XwBt01t9qdDZnksafKfpdD7d2S2icCk8",
+    tables: [t("ucp2_rows", "Danh sách store"), t("ucp2_events", EVENTS), t("ucp2_state", STATE)],
+  },
   {
     key: "ssu",
     label: "Store Set Upsell",
     sheetId: "1oZfmJr13Pr7uJ1f3BV8HR-CmGcRjSbV3hIq8pdYdE1s",
-    tables: ["ssu_customers", "ssu_selections", "ssu_messages", "ssu_events", "ssu_settings"],
+    tables: [
+      t("ssu_customers", "Khách hàng"),
+      t("ssu_selections", "Bộ khách đã chọn"),
+      t("ssu_messages", "Tin nhắn"),
+      t("ssu_events", EVENTS),
+      t("ssu_settings", SETTINGS),
+    ],
   },
   {
     key: "upsell",
     label: "Upsell Build Pages",
     sheetId: "11rPh4BXoAIGCq5TaLyI4IjiRIrTq1dbwhzGmYS_yhMI",
-    tables: ["upsell_leads", "upsell_designs", "upsell_pages", "upsell_messages", "upsell_installs", "upsell_events", "upsell_settings", "upsell_reports"],
+    tables: [
+      t("upsell_leads", "Danh sách lead"),
+      t("upsell_designs", "Thiết kế"),
+      t("upsell_pages", "Page đã build"),
+      t("upsell_messages", "Tin nhắn"),
+      t("upsell_installs", "Lượt cài page"),
+      t("upsell_events", EVENTS),
+      t("upsell_settings", SETTINGS),
+      t("upsell_reports", "Báo cáo tuần"),
+    ],
   },
   {
     key: "shared",
     label: "Danh sách dừng & dùng chung",
     sheetId: "1iIuyx27MT7cgVVQsw82IpCIgeudQnrsjr_Th3Xge7rI",
-    tables: ["upsell_stoplist", "global_stop", "global_stop_state", "sale_sheet_rows"],
+    tables: [
+      t("upsell_stoplist", "Stop email từng mục"),
+      t("global_stop", "Danh sách dừng chung"),
+      t("global_stop_state", "Trạng thái nguồn dừng"),
+      t("sale_sheet_rows", "Hàng chờ ghi sheet Sale"),
+    ],
   },
 ];
+
+const OVERVIEW = "Tổng quan";
+/* the tab a new spreadsheet comes with, dropped once it is empty and others exist */
+const BLANK_TABS = ["Sheet1", "Trang tính1"];
 
 const CELL_MAX = 49_000;
 const CHUNK_ROWS = 2_000;
@@ -67,7 +121,7 @@ const PAUSE_MS = 1_200;
 const sa = () => process.env.URSP_SHEET_SA_JSON?.trim() || process.env.GOOGLE_SA_JSON?.trim() || null;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type TableResult = { table: string; rows: number; columns: number; cut: number; error: string | null };
+type TableResult = { table: string; tab: string; rows: number; columns: number; cut: number; error: string | null };
 export type BackupResult = { workflow: string; label: string; sheetId: string; at: string; tables: TableResult[]; error: string | null };
 
 let last: BackupResult[] = [];
@@ -96,20 +150,41 @@ async function tabs(sheetId: string, key: string): Promise<Map<string, number>> 
 const a1 = (title: string) => `'${title.replace(/'/g, "''")}'`;
 
 /** Clear the tab (made if missing), size it to the data, write header + rows in chunks. */
-async function writeTab(sheetId: string, key: string, have: Map<string, number>, title: string, rows: (string | number | boolean)[][]): Promise<void> {
+async function writeTab(
+  sheetId: string,
+  key: string,
+  have: Map<string, number>,
+  title: string,
+  rows: (string | number | boolean)[][],
+  opts: { was?: string; index?: number } = {},
+): Promise<void> {
   const cols = Math.max(1, ...rows.map((r) => r.length));
   const need = { rowCount: Math.max(rows.length + 10, 100), columnCount: Math.max(cols, 5) };
+  /* a tab written under its old name (the table's) is renamed, not doubled */
+  if (!have.has(title) && opts.was && have.has(opts.was)) {
+    const old = have.get(opts.was)!;
+    await sheetsWrite(sheetId, ":batchUpdate", key, {
+      requests: [{ updateSheetProperties: { properties: { sheetId: old, title }, fields: "title" } }],
+    });
+    have.delete(opts.was);
+    have.set(title, old);
+  }
   let tabId = have.get(title);
   if (tabId === undefined) {
     const r = await sheetsWrite<{ replies: { addSheet: { properties: { sheetId: number } } }[] }>(sheetId, ":batchUpdate", key, {
-      requests: [{ addSheet: { properties: { title, gridProperties: { ...need, frozenRowCount: 1 } } } }],
+      requests: [{ addSheet: { properties: { title, ...(opts.index !== undefined ? { index: opts.index } : {}), gridProperties: { ...need, frozenRowCount: 1 } } } }],
     });
     tabId = r.replies[0].addSheet.properties.sheetId;
     have.set(title, tabId);
   } else {
     await sheetsWrite(sheetId, ":batchUpdate", key, {
       requests: [
-        { updateSheetProperties: { properties: { sheetId: tabId, gridProperties: { ...need, frozenRowCount: 1 } }, fields: "gridProperties.rowCount,gridProperties.columnCount,gridProperties.frozenRowCount" } },
+        {
+          updateSheetProperties: {
+            properties: { sheetId: tabId, ...(opts.index !== undefined ? { index: opts.index } : {}), gridProperties: { ...need, frozenRowCount: 1 } },
+            fields: `gridProperties.rowCount,gridProperties.columnCount,gridProperties.frozenRowCount${opts.index !== undefined ? ",index" : ""}`,
+          },
+        },
       ],
     });
     await sheetsWrite(sheetId, `/values/${encodeURIComponent(a1(title))}:clear`, key, {});
@@ -123,6 +198,18 @@ async function writeTab(sheetId: string, key: string, have: Map<string, number>,
   }
 }
 
+/** The spreadsheet's starting tab, once it is empty and the copy's tabs are there. */
+async function dropBlankTabs(sheetId: string, key: string, have: Map<string, number>): Promise<void> {
+  for (const name of BLANK_TABS) {
+    const id = have.get(name);
+    if (id === undefined || have.size < 2) continue;
+    const r = await sheetsWrite<{ values?: unknown[][] }>(sheetId, `/values/${encodeURIComponent(`${a1(name)}!A1:Z50`)}`, key, undefined, "GET");
+    if (r.values?.some((row) => row.some((c) => c !== ""))) continue;
+    await sheetsWrite(sheetId, ":batchUpdate", key, { requests: [{ deleteSheet: { sheetId: id } }] });
+    have.delete(name);
+  }
+}
+
 async function backupWorkflow(w: Workflow, key: string): Promise<BackupResult> {
   const at = new Date().toISOString();
   const out: BackupResult = { workflow: w.key, label: w.label, sheetId: w.sheetId, at, tables: [], error: null };
@@ -130,8 +217,8 @@ async function backupWorkflow(w: Workflow, key: string): Promise<BackupResult> {
   try {
     const p = await upsellDb();
     const have = await tabs(w.sheetId, key);
-    for (const table of w.tables) {
-      const res: TableResult = { table, rows: 0, columns: 0, cut: 0, error: null };
+    for (const [i, { table, tab }] of w.tables.entries()) {
+      const res: TableResult = { table, tab, rows: 0, columns: 0, cut: 0, error: null };
       try {
         const exists = await p.query<{ ok: boolean }>("select to_regclass('public.' || $1) is not null as ok", [table]);
         if (!exists.rows[0]?.ok) {
@@ -146,7 +233,7 @@ async function backupWorkflow(w: Workflow, key: string): Promise<BackupResult> {
               return c.value;
             }),
           );
-          await writeTab(w.sheetId, key, have, table, [names, ...body]);
+          await writeTab(w.sheetId, key, have, tab, [names, ...body], { was: table, index: i + 1 });
           res.rows = body.length;
           res.columns = names.length;
         }
@@ -155,13 +242,21 @@ async function backupWorkflow(w: Workflow, key: string): Promise<BackupResult> {
       }
       out.tables.push(res);
     }
-    await writeTab(w.sheetId, key, have, "Tổng quan", [
-      ["Workflow", w.label],
-      ["Sao lưu lúc (UTC)", at],
-      [],
-      ["Bảng (tab)", "Số dòng", "Số cột", "Ô bị cắt (>49.000 ký tự)", "Lỗi"],
-      ...out.tables.map((t) => [t.table, t.rows, t.columns, t.cut, t.error ?? ""]),
-    ]);
+    await writeTab(
+      w.sheetId,
+      key,
+      have,
+      OVERVIEW,
+      [
+        ["Workflow", w.label],
+        ["Sao lưu lúc (giờ VN)", new Date(at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })],
+        [],
+        ["Tab", "Bảng trong database", "Số dòng", "Số cột", "Ô bị cắt (>49.000 ký tự)", "Lỗi"],
+        ...out.tables.map((r) => [r.tab, r.table, r.rows, r.columns, r.cut, r.error ?? ""]),
+      ],
+      { index: 0 },
+    );
+    await dropBlankTabs(w.sheetId, key, have);
   } catch (err) {
     out.error = (err instanceof Error ? err.message : String(err)).slice(0, 300);
   }
@@ -178,7 +273,7 @@ export async function runSheetsBackup(): Promise<BackupResult[]> {
       for (const w of WORKFLOWS) {
         const r = await backupWorkflow(w, key);
         results.push(r);
-        console.log(`[sheets-backup] ${w.key}: ${r.error ?? r.tables.map((t) => `${t.table} ${t.error ? `lỗi: ${t.error}` : t.rows}`).join(", ")}`);
+        console.log(`[sheets-backup] ${w.key}: ${r.error ?? r.tables.map((x) => `${x.table} ${x.error ? `lỗi: ${x.error}` : x.rows}`).join(", ")}`);
       }
       last = results;
       return results;

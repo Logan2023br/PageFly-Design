@@ -14,7 +14,7 @@ async function owner() {
   return a !== null && a.accountId === null;
 }
 
-const sheets = () => WORKFLOWS.map((w) => ({ key: w.key, label: w.label, url: w.sheetId ? `https://docs.google.com/spreadsheets/d/${w.sheetId}/edit` : null, tables: w.tables }));
+const sheets = () => WORKFLOWS.map((w) => ({ key: w.key, label: w.label, url: w.sheetId ? `https://docs.google.com/spreadsheets/d/${w.sheetId}/edit` : null, tables: w.tables.map((x) => x.tab) }));
 
 export async function GET() {
   if (!(await owner())) return json({ ok: false, error: "Owner only." }, 401);
