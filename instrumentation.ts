@@ -20,6 +20,9 @@
    And Feedback New Feature (the handled Upsell Responsive stores told about
    PageFly's new features, on approval), every five minutes — lib/nff/core.ts.
 
+   And the upsells' tables copied to Google Sheets every 6 hours, one
+   spreadsheet per workflow — see lib/sheetsBackup.ts.
+
    And the weekly reports of the three upsells, made at 01:00 on Monday —
    see lib/reports/store.ts.
    ========================================================================== */
@@ -39,4 +42,6 @@ export async function register() {
   startNffTimer();
   const { startReportTimer } = await import("./lib/reports/store");
   startReportTimer();
+  const { startSheetsBackupTimer } = await import("./lib/sheetsBackup");
+  startSheetsBackupTimer();
 }
