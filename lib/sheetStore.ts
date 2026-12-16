@@ -5,6 +5,7 @@ import type { Pool, PoolClient, QueryResult } from "pg";
 import { sheetsWrite } from "@/lib/sheet";
 import { a1, cell, runSheetsBackup, WORKFLOWS } from "@/lib/sheetsBackup";
 import { databaseUrl } from "@/lib/db";
+import { columnOf, labelOf } from "@/lib/sheetLabels";
 
 /* ==========================================================================
    The upsells' store when UPSELL_STORE=sheets: Google Sheets, not Postgres.
@@ -413,6 +414,7 @@ async function loadNew(p: PGlite, schemaText: string): Promise<void> {
   for (const t of fresh) await p.exec(`create trigger _sheet_track after insert or update or delete on ${t} for each row execute function _sheet_track()`);
   /* the schema again, on the real rows: what has run is skipped by its own marker */
   await p.exec(schemaText);
+  scheduleOverviews();
 }
 
 async function loadTable(p: PGlite, table: string): Promise<void> {
@@ -421,7 +423,11 @@ async function loadTable(p: PGlite, table: string): Promise<void> {
   const pk = await primaryKey(p, table);
   const tab = await readTab(place);
   await p.exec(`delete from ${table}`);
-  const state: TableState = { place, header: tab?.header.length ? tab.header : cols.map((c) => c.name), rows: new Map(), pk, json: new Set(cols.filter((c) => c.isJson).map((c) => c.name)) };
+  /* the header speaks in headings (lib/sheetLabels.ts); the code, in column names */
+  const header = tab?.header.length ? tab.header.map(columnOf) : cols.map((c) => c.name);
+  const state: TableState = { place, header, rows: new Map(), pk, json: new Set(cols.filter((c) => c.isJson).map((c) => c.name)) };
+  if (tab?.header.length && tab.header.some((h, i) => h !== labelOf(header[i])))
+    await sheetsWrite(place.sheetId, `/values/${encodeURIComponent(`${a1(place.tab)}!A1`)}?valueInputOption=RAW`, key(), { values: [header.map(labelOf)] }, "PUT");
   if (tab) {
     const byName = new Map(cols.map((c) => [c.name, c]));
     /* rows grouped by which columns they carry, so a missing value takes the column's default */
@@ -578,7 +584,7 @@ const colName = (n: number): string => {
 function addColumn(st: TableState, col: string, w: { range: string; values: (string | number | boolean)[][] }[]): void {
   st.header.push(col);
   S.widen.add(st.place.sheetId);
-  w.push({ range: `${a1(st.place.tab)}!${colName(st.header.length)}1`, values: [[col]] });
+  w.push({ range: `${a1(st.place.tab)}!${colName(st.header.length)}1`, values: [[labelOf(col)]] });
 }
 
 /** Grow every tab of the spreadsheet to its header's width before writing past it. */
@@ -611,9 +617,60 @@ async function ensureTab(st: TableState, k: string): Promise<void> {
     await sheetsWrite(st.place.sheetId, ":batchUpdate", k, {
       requests: [{ addSheet: { properties: { title: st.place.tab, gridProperties: { rowCount: 100, columnCount: Math.max(st.header.length, 5), frozenRowCount: 1 } } } }],
     });
-    await sheetsWrite(st.place.sheetId, `/values/${encodeURIComponent(`${a1(st.place.tab)}!A1`)}?valueInputOption=RAW`, k, { values: [st.header] }, "PUT");
+    await sheetsWrite(st.place.sheetId, `/values/${encodeURIComponent(`${a1(st.place.tab)}!A1`)}?valueInputOption=RAW`, k, { values: [st.header.map(labelOf)] }, "PUT");
   }
   S.made.add(id);
+}
+
+/* ---------------------------------------------------------------- Tổng quan */
+
+const OVERVIEW = "Tổng quan";
+const OVERVIEW_MS = 60 * 60 * 1000;
+let overviewTimer: NodeJS.Timeout | null = null;
+
+/**
+ * Each spreadsheet's Tổng quan tab: its tabs and how many rows each holds,
+ * as of now. Written once the tables are loaded, then every hour.
+ */
+async function writeOverviews(): Promise<void> {
+  const k = key();
+  const when = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+  for (const w of WORKFLOWS) {
+    const rows = w.tables.flatMap((t) => {
+      const st = S.tables.get(t.table);
+      return st ? [[t.tab, st.rows.size]] : [];
+    });
+    if (!rows.length) continue;
+    const range = encodeURIComponent(a1(OVERVIEW));
+    await sheetsWrite(w.sheetId, `/values/${range}:clear`, k, {}).catch(() => undefined);
+    await sheetsWrite(
+      w.sheetId,
+      `/values/${encodeURIComponent(`${a1(OVERVIEW)}!A1`)}?valueInputOption=RAW`,
+      k,
+      {
+        values: [
+          ["Workflow", w.label],
+          ["Nơi lưu dữ liệu", "Google Sheets — các tab trong file này"],
+          ["Cập nhật lúc (giờ VN)", when],
+          [],
+          ["Tab", "Số dòng"],
+          ...rows,
+        ],
+      },
+      "PUT",
+    ).catch((err) => console.error("[sheet-store] Tổng quan not written:", err instanceof Error ? err.message : err));
+  }
+}
+
+function scheduleOverviews(): void {
+  if (overviewTimer) return;
+  overviewTimer = setTimeout(function tick() {
+    void writeOverviews().finally(() => {
+      overviewTimer = setTimeout(tick, OVERVIEW_MS);
+      overviewTimer.unref?.();
+    });
+  }, 60_000);
+  overviewTimer.unref?.();
 }
 
 /** What the store holds, for a status line. */

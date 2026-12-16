@@ -17,6 +17,7 @@ import Module from "node:module";
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { columnOf, labelOf } from "../lib/sheetLabels";
 
 const require_ = createRequire(import.meta.url);
 const resolve_ = (Module as unknown as { _resolveFilename: (r: string, ...a: unknown[]) => string })._resolveFilename;
@@ -152,7 +153,7 @@ function check(cond: unknown, what: string, extra?: unknown) {
 
 const URSP = "1gcWlQtmHiCd02mptQzOAAk3_igc4hRgrIq71ApGLFMU";
 const tab = (id: string, t: string) => book[id]?.[t] ?? [];
-const headerOf = (g: Grid) => (g[0] ?? []).map(String);
+const headerOf = (g: Grid) => (g[0] ?? []).map((h) => columnOf(String(h)));
 const rowOf = (g: Grid, col: string, val: unknown) => g.findIndex((r, i) => i > 0 && r?.[headerOf(g).indexOf(col)] === val);
 
 async function main() {
@@ -195,6 +196,7 @@ async function main() {
     console.log(`  (${writeCalls - before} Sheets write calls for the flush)`);
     const t = tab(URSP, "Danh sách store");
     check(headerOf(t).includes("store_domain") && headerOf(t).includes("sent_at"), "the tab was made with the table's columns as its header", headerOf(t));
+    check(t[0].includes("Store (domain)") && t[0].includes("Gửi lúc") && !t[0].includes("store_domain"), "the header is in plain headings, not column names", t[0]);
     const ra = rowOf(t, "store_domain", "a.myshopify.com");
     check(ra > 0 && t[ra][headerOf(t).indexOf("status")] === "sent", "the row was written with its last state (sent)");
     check(JSON.parse(String(t[ra][headerOf(t).indexOf("source")])).k === "v", "JSON stored as JSON text");
@@ -206,6 +208,9 @@ async function main() {
     check(!tab(URSP, "Danh sách store").some((r) => r?.includes("oops")), "the rolled-back write never reached the sheet");
   } else {
     console.log("run 2 — the server starts again on the same sheets");
+    /* as the first copy wrote it: the header in column names */
+    const store0 = tab(URSP, "Danh sách store");
+    store0[0] = store0[0].map((h) => columnOf(String(h)));
     /* as the first copy wrote them: a JSON value as a bare cell — an empty string empty, a string unquoted */
     const cfgTab = tab(URSP, "Cài đặt");
     const vcol = headerOf(cfgTab).indexOf("value");
@@ -216,6 +221,7 @@ async function main() {
     const p = await ursp.db();
     const rows = (await p.query("select * from ursp_targets order by id")).rows;
     check(rows.length === 2, "both rows read back (the deleted one is gone)", rows.map((r) => r.store_domain));
+    check(tab(URSP, "Danh sách store")[0][0] === labelOf("id"), "a header in column names is rewritten in headings", tab(URSP, "Danh sách store")[0].slice(0, 3));
     const a = rows.find((r) => r.store_domain === "a.myshopify.com")!;
     check(a.status === "sent" && /Z$/.test(a.sent_at) && a.pages_published === 12, "status, time and number as written", { s: a.status, t: a.sent_at, n: a.pages_published });
     check(a.source?.k === "v" && a.source?.n === 1, "JSON read back as an object", a.source);

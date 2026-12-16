@@ -2,6 +2,7 @@ import "server-only";
 import { Pool } from "pg";
 import { databaseUrl } from "@/lib/db";
 import { sheetsWrite } from "@/lib/sheet";
+import { labelOf } from "@/lib/sheetLabels";
 
 /* ==========================================================================
    Every upsell workflow's tables, copied to Google Sheets — one spreadsheet
@@ -253,7 +254,7 @@ async function backupWorkflow(w: Workflow, key: string): Promise<BackupResult> {
               return c.value;
             }),
           );
-          await writeTab(w.sheetId, key, have, tab, [names, ...body], { was: table, index: i + 1 });
+          await writeTab(w.sheetId, key, have, tab, [names.map(labelOf), ...body], { was: table, index: i + 1 });
           res.rows = body.length;
           res.columns = names.length;
         }
@@ -271,8 +272,8 @@ async function backupWorkflow(w: Workflow, key: string): Promise<BackupResult> {
         ["Workflow", w.label],
         ["Sao lưu lúc (giờ VN)", new Date(at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })],
         [],
-        ["Tab", "Bảng trong database", "Số dòng", "Số cột", "Ô bị cắt (>49.000 ký tự)", "Lỗi"],
-        ...out.tables.map((r) => [r.tab, r.table, r.rows, r.columns, r.cut, r.error ?? ""]),
+        ["Tab", "Số dòng", "Số cột", "Ô bị cắt (quá 49.000 ký tự)", "Lỗi"],
+        ...out.tables.map((r) => [r.tab, r.rows, r.columns, r.cut, r.error ?? ""]),
       ],
       { index: 0 },
     );
