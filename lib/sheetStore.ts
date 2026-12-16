@@ -40,7 +40,8 @@ import { databaseUrl } from "@/lib/db";
 
 export const sheetMode = () => process.env.UPSELL_STORE?.trim().toLowerCase() === "sheets";
 
-const FLUSH_MS = 1_500;
+/* gathered for a few seconds: a busy job writes in a handful of calls a minute, under Google's quota */
+const FLUSH_MS = 5_000;
 const RETRY_MS = 15_000;
 
 type Place = { sheetId: string; tab: string };
@@ -72,13 +73,46 @@ type TableState = {
   pk: string[];
 };
 
-let pg: PGlite | null = null;
-let ready: Promise<PGlite> | null = null;
-const tables = new Map<string, TableState>();
-const loading = new Set<string>();
+/*
+ * ONE PER PROCESS, kept on globalThis. Next may load this module more than
+ * once in one server (the instrumentation's timers and the routes each get
+ * their copy): two copies would be two stores, each loading, moving and
+ * writing the same sheets. Every copy uses this one.
+ */
+type Session = { depth: number };
+type State = {
+  pg: PGlite | null;
+  ready: Promise<PGlite> | null;
+  failedAt: number;
+  tables: Map<string, TableState>;
+  loading: Set<string>;
+  als: AsyncLocalStorage<Session>;
+  held: Promise<void>;
+  flushTimer: NodeJS.Timeout | null;
+  flushing: Promise<void> | null;
+  widen: Set<string>;
+  made: Set<string>;
+};
+const S: State = ((globalThis as { __pfSheetStore?: State }).__pfSheetStore ??= {
+  pg: null,
+  ready: null,
+  failedAt: 0,
+  tables: new Map(),
+  loading: new Set(),
+  als: new AsyncLocalStorage<Session>(),
+  held: Promise.resolve(),
+  flushTimer: null,
+  flushing: null,
+  widen: new Set(),
+  made: new Set(),
+});
+/* a start that failed is tried again, but not more often than this */
+const RETRY_START_MS = 60_000;
 
 async function engine(): Promise<PGlite> {
-  ready ??= (async () => {
+  if (!S.ready && S.failedAt && Date.now() - S.failedAt < RETRY_START_MS)
+    throw new Error("The sheets store did not start; trying again in a minute");
+  S.ready ??= (async () => {
     await moveOnce();
     const p = await PGlite.create({ parsers: PARSERS });
     await p.exec(`
@@ -92,10 +126,15 @@ async function engine(): Promise<PGlite> {
         return null;
       end $f$;
     `);
-    pg = p;
+    S.pg = p;
     return p;
-  })();
-  return ready;
+  })().catch((err) => {
+    /* tried again later, not stuck on this failure for the life of the process */
+    S.ready = null;
+    S.failedAt = Date.now();
+    throw err;
+  });
+  return S.ready;
 }
 
 /* ---------------------------------------------------------------- the move */
@@ -158,15 +197,12 @@ const PROTECT_NOTE = "Dữ liệu của workflow — server ghi vào đây. Đ�
 
 /* ---------------------------------------------------------------- the one connection */
 
-type Session = { depth: number };
-const als = new AsyncLocalStorage<Session>();
-let held: Promise<void> = Promise.resolve();
 
 /** Wait for the connection, run fn holding it, let it go. */
 async function exclusive<T>(fn: () => Promise<T>): Promise<T> {
-  const prev = held;
+  const prev = S.held;
   let free!: () => void;
-  held = new Promise((r) => (free = r));
+  S.held = new Promise((r) => (free = r));
   await prev;
   try {
     return await fn();
@@ -205,7 +241,7 @@ async function runText(p: PGlite, text: string): Promise<QueryResult> {
 /** A query on the pool: inside a transaction's own code, run in it; else wait for the connection. */
 async function poolQuery(text: string, params?: unknown[]): Promise<QueryResult> {
   const p = await engine();
-  if (als.getStore()) return run(p, text, params);
+  if (S.als.getStore()) return run(p, text, params);
   const r = await exclusive(() => run(p, text, params));
   scheduleFlush();
   return r;
@@ -217,11 +253,11 @@ async function poolQuery(text: string, params?: unknown[]): Promise<QueryResult>
  */
 export async function sheetTx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
   const p = await engine();
-  const inner = als.getStore();
+  const inner = S.als.getStore();
   const client = makeClient(p);
   if (inner) return fn(client);
   const out = await exclusive(() =>
-    als.run({ depth: 1 }, async () => {
+    S.als.run({ depth: 1 }, async () => {
       await p.query("begin");
       try {
         const r = await fn(client);
@@ -264,10 +300,10 @@ export function sheetPool(): Pool {
     },
     connect: async () => {
       const p = await engine();
-      if (als.getStore()) return makeClient(p);
+      if (S.als.getStore()) return makeClient(p);
       let free!: () => void;
-      const prev = held;
-      held = new Promise((r) => (free = r));
+      const prev = S.held;
+      S.held = new Promise((r) => (free = r));
       await prev;
       let done = false;
       const client = {
@@ -359,15 +395,15 @@ async function readTab(place: Place): Promise<{ header: string[]; rows: { at: nu
 /** Tables the code just created that are in a sheet and not loaded: fill them, then run the schema again on them. */
 async function loadNew(p: PGlite, schemaText: string): Promise<void> {
   const { rows } = await p.query<{ tablename: string }>("select tablename from pg_tables where schemaname = 'public'");
-  const fresh = rows.map((r) => r.tablename).filter((t) => PLACES.has(t) && !tables.has(t) && !loading.has(t));
+  const fresh = rows.map((r) => r.tablename).filter((t) => PLACES.has(t) && !S.tables.has(t) && !S.loading.has(t));
   if (!fresh.length) return;
-  fresh.forEach((t) => loading.add(t));
+  fresh.forEach((t) => S.loading.add(t));
   try {
     await p.exec("set session_replication_role = replica");
     for (const t of fresh) await loadTable(p, t);
   } finally {
     await p.exec("set session_replication_role = origin");
-    fresh.forEach((t) => loading.delete(t));
+    fresh.forEach((t) => S.loading.delete(t));
   }
   for (const t of fresh) await p.exec(`create trigger _sheet_track after insert or update or delete on ${t} for each row execute function _sheet_track()`);
   /* the schema again, on the real rows: what has run is skipped by its own marker */
@@ -410,35 +446,33 @@ async function loadTable(p: PGlite, table: string): Promise<void> {
   }
   for (const c of cols)
     if (c.seq) await p.query(`select setval($1, greatest((select max("${c.name}") from ${table}), 0) + 1, false)`, [c.seq]);
-  tables.set(table, state);
+  S.tables.set(table, state);
   console.log(`[sheet-store] ${table}: ${state.rows.size} rows from "${place.tab}"`);
 }
 
 /* ---------------------------------------------------------------- flush */
 
-let flushTimer: NodeJS.Timeout | null = null;
-let flushing: Promise<void> | null = null;
 
 function scheduleFlush(delay = FLUSH_MS): void {
-  if (flushTimer) return;
-  flushTimer = setTimeout(() => {
-    flushTimer = null;
+  if (S.flushTimer) return;
+  S.flushTimer = setTimeout(() => {
+    S.flushTimer = null;
     void flushNow().catch((err) => {
       console.error("[sheet-store] flush failed, will retry:", err instanceof Error ? err.message : err);
       scheduleFlush(RETRY_MS);
     });
   }, delay);
-  flushTimer.unref?.();
+  S.flushTimer.unref?.();
 }
 
 type Change = { id: number; tbl: string; op: string; old: Row | null; new: Row | null };
 
 /** Everything changed so far, to the sheets. Waits for a flush already running. */
 export async function flushNow(): Promise<void> {
-  while (flushing) await flushing.catch(() => undefined);
-  if (!pg) return;
-  flushing = (async () => {
-    const p = pg!;
+  while (S.flushing) await S.flushing.catch(() => undefined);
+  if (!S.pg) return;
+  S.flushing = (async () => {
+    const p = S.pg!;
     /* taken under the connection, so no transaction is half seen */
     const changes = await exclusive(async () => (await p.query<Change>("select id, tbl, op, old, new from _sheet_changes order by id")).rows);
     if (!changes.length) return;
@@ -446,9 +480,9 @@ export async function flushNow(): Promise<void> {
     await exclusive(() => p.query("delete from _sheet_changes where id <= $1", [changes[changes.length - 1].id]));
   })();
   try {
-    await flushing;
+    await S.flushing;
   } finally {
-    flushing = null;
+    S.flushing = null;
   }
 }
 
@@ -458,7 +492,7 @@ async function writeChanges(changes: Change[]): Promise<void> {
   /* per table, per row: its state before the first change and after the last */
   const byTable = new Map<string, Map<string, Final>>();
   for (const ch of changes) {
-    const st = tables.get(ch.tbl);
+    const st = S.tables.get(ch.tbl);
     if (!st) continue;
     const m = byTable.get(ch.tbl) ?? byTable.set(ch.tbl, new Map()).get(ch.tbl)!;
     const touch = (row: Row, after: Row | null, before: Row | null) => {
@@ -482,7 +516,7 @@ async function writeChanges(changes: Change[]): Promise<void> {
   const appends: { st: TableState; table: string; rows: Row[]; keys: string[] }[] = [];
 
   for (const [table, finals] of byTable) {
-    const st = tables.get(table)!;
+    const st = S.tables.get(table)!;
     const w = writes.get(st.place.sheetId) ?? writes.set(st.place.sheetId, []).get(st.place.sheetId)!;
     const newRows: Row[] = [];
     const newKeys: string[] = [];
@@ -536,16 +570,15 @@ const colName = (n: number): string => {
 };
 
 /* a column the table gained since its tab was written: added to the header */
-const widen = new Set<string>();
 function addColumn(st: TableState, col: string, w: { range: string; values: (string | number | boolean)[][] }[]): void {
   st.header.push(col);
-  widen.add(st.place.sheetId);
+  S.widen.add(st.place.sheetId);
   w.push({ range: `${a1(st.place.tab)}!${colName(st.header.length)}1`, values: [[col]] });
 }
 
 /** Grow every tab of the spreadsheet to its header's width before writing past it. */
 async function ensureColumns(sheetId: string, k: string): Promise<void> {
-  if (!widen.has(sheetId)) return;
+  if (!S.widen.has(sheetId)) return;
   const meta = await sheetsWrite<{ sheets?: { properties: { sheetId: number; title: string; gridProperties: { columnCount: number } } }[] }>(
     sheetId,
     "?fields=sheets.properties",
@@ -554,21 +587,20 @@ async function ensureColumns(sheetId: string, k: string): Promise<void> {
     "GET",
   );
   const requests = [];
-  for (const st of tables.values()) {
+  for (const st of S.tables.values()) {
     if (st.place.sheetId !== sheetId) continue;
     const s = meta.sheets?.find((x) => x.properties.title === st.place.tab);
     if (s && s.properties.gridProperties.columnCount < st.header.length)
       requests.push({ appendDimension: { sheetId: s.properties.sheetId, dimension: "COLUMNS", length: st.header.length - s.properties.gridProperties.columnCount } });
   }
   if (requests.length) await sheetsWrite(sheetId, ":batchUpdate", k, { requests });
-  widen.delete(sheetId);
+  S.widen.delete(sheetId);
 }
 
 /** A table that had no tab: the tab, with its header. */
-const made = new Set<string>();
 async function ensureTab(st: TableState, k: string): Promise<void> {
   const id = `${st.place.sheetId}/${st.place.tab}`;
-  if (made.has(id) || st.rows.size) return made.add(id), undefined;
+  if (S.made.has(id) || st.rows.size) return S.made.add(id), undefined;
   const meta = await sheetsWrite<{ sheets?: { properties: { title: string } }[] }>(st.place.sheetId, "?fields=sheets.properties.title", k, undefined, "GET");
   if (!meta.sheets?.some((s) => s.properties.title === st.place.tab)) {
     await sheetsWrite(st.place.sheetId, ":batchUpdate", k, {
@@ -576,14 +608,14 @@ async function ensureTab(st: TableState, k: string): Promise<void> {
     });
     await sheetsWrite(st.place.sheetId, `/values/${encodeURIComponent(`${a1(st.place.tab)}!A1`)}?valueInputOption=RAW`, k, { values: [st.header] }, "PUT");
   }
-  made.add(id);
+  S.made.add(id);
 }
 
 /** What the store holds, for a status line. */
 export function sheetStoreStatus() {
   return {
     mode: sheetMode() ? "sheets" : "postgres",
-    tables: [...tables.entries()].map(([t, s]) => ({ table: t, tab: s.place.tab, rows: s.rows.size })),
-    pendingFlush: flushTimer !== null || flushing !== null,
+    tables: [...S.tables.entries()].map(([t, s]) => ({ table: t, tab: s.place.tab, rows: s.rows.size })),
+    pendingFlush: S.flushTimer !== null || S.flushing !== null,
   };
 }

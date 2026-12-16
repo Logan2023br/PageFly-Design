@@ -232,6 +232,18 @@ export function serviceAccountEmail(raw: string | null | undefined): string | nu
   }
 }
 
+/* Google's per-minute quota (429) and its passing errors (500, 503): waited
+   out and tried again — 5, 10, 20, 40, 60, 60 seconds — rather than failing
+   a copy or a write halfway. Anything else is answered at once. */
+const RETRY_WAITS = [5_000, 10_000, 20_000, 40_000, 60_000, 60_000];
+async function withQuotaRetry(call: () => Promise<Response>): Promise<Response> {
+  for (let i = 0; ; i++) {
+    const res = await call();
+    if (![429, 500, 503].includes(res.status) || i >= RETRY_WAITS.length) return res;
+    await new Promise((r) => setTimeout(r, RETRY_WAITS[i]));
+  }
+}
+
 /**
  * A Sheets API call that may write (the sheet shared with the service
  * account as Editor). `path` follows /v4/spreadsheets/{id}, e.g.
@@ -239,12 +251,14 @@ export function serviceAccountEmail(raw: string | null | undefined): string | nu
  */
 export async function sheetsWrite<T = unknown>(sheetId: string, path: string, serviceAccount: string, body?: unknown, method = "POST"): Promise<T> {
   const token = await serviceAccountToken(serviceAccount, true);
-  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}${path}`, {
-    method,
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    cache: "no-store",
-  });
+  const res = await withQuotaRetry(() =>
+    fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    }),
+  );
   if (!res.ok)
     throw new Error(
       `Sheets API returned ${res.status}${res.status === 403 || res.status === 404 ? ` (chưa share sheet cho ${serviceAccountEmail(serviceAccount) ?? "service account"} quyền Editor)` : ""}`,
@@ -255,8 +269,14 @@ export async function sheetsWrite<T = unknown>(sheetId: string, path: string, se
 /** Signs the assertion Google expects and trades it for an access token. Done
     by hand because a full Google SDK is a large dependency for one RSA sign. */
 /** `raw`: the service account's JSON — as is, or base64 of it. */
+const tokens = new Map<string, { token: string; until: number }>();
+
 async function serviceAccountToken(raw = process.env.SHEET_SERVICE_ACCOUNT_JSON!, write = false): Promise<string> {
   const key = serviceAccountKey(raw);
+  /* a token lasts an hour: reused for 50 minutes, not asked for on every call */
+  const cacheKey = `${key.client_email}|${write}`;
+  const hit = tokens.get(cacheKey);
+  if (hit && hit.until > Date.now()) return hit.token;
 
   const now = Math.floor(Date.now() / 1000);
   const b64 = (obj: unknown) =>
@@ -288,7 +308,9 @@ async function serviceAccountToken(raw = process.env.SHEET_SERVICE_ACCOUNT_JSON!
   });
   if (!res.ok)
     throw new Error(`Google rejected the service account: ${res.status}`);
-  return ((await res.json()) as { access_token: string }).access_token;
+  const token = ((await res.json()) as { access_token: string }).access_token;
+  tokens.set(cacheKey, { token, until: Date.now() + 50 * 60 * 1000 });
+  return token;
 }
 
 async function fetchViaServiceAccount(): Promise<string[][]> {
@@ -312,10 +334,12 @@ async function fetchViaServiceAccount(): Promise<string[][]> {
  */
 export async function readSheetValues(sheetId: string, range: string, serviceAccount: string): Promise<string[][]> {
   const token = await serviceAccountToken(serviceAccount);
-  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}`, {
-    headers: { authorization: `Bearer ${token}` },
-    cache: "no-store",
-  });
+  const res = await withQuotaRetry(() =>
+    fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}`, {
+      headers: { authorization: `Bearer ${token}` },
+      cache: "no-store",
+    }),
+  );
   if (!res.ok) throw new Error(`Sheets API returned ${res.status}${res.status === 403 ? " (chưa share sheet cho service account)" : ""}`);
   const body = (await res.json()) as { values?: string[][] };
   return body.values ?? [];
