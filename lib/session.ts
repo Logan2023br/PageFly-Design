@@ -8,7 +8,7 @@ import { isAdminSidRevoked, revokeAdminSid } from "./adminRevoke";
 import { normalizeDomain } from "./sheet";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 /* ==========================================================================
    Sessions.
@@ -421,7 +421,25 @@ export type AdminIdentity = {
  * a section away holds from its next request, not when its cookie runs out.
  * Cached for the request, so a page and its guards cost one lookup.
  */
+/* Shift Manager (SM2) shows the Collection pages screens and calls these admin
+   APIs from its server with X-SM2-Key = SM2_API_KEY. The key opens the
+   "collections" section only (and "analytics" for a tile's detail drawer);
+   every other admin screen still needs the cookie. Unset SM2_API_KEY → off. */
+const SM2_SECTIONS: AdminSection[] = ["collections", "analytics"];
+async function sm2Admin(): Promise<AdminIdentity | null> {
+  const expected = process.env.SM2_API_KEY ?? "";
+  if (expected.length < 32) return null;
+  const given = (await headers()).get("x-sm2-key") ?? "";
+  if (!given) return null;
+  const a = createHmac("sha256", "sm2").update(given).digest();
+  const b = createHmac("sha256", "sm2").update(expected).digest();
+  if (!timingSafeEqual(a, b)) return null;
+  return { username: "Shift Manager", accountId: null, sections: SM2_SECTIONS };
+}
+
 export const readAdmin = cache(async (): Promise<AdminIdentity | null> => {
+  const sm2 = await sm2Admin();
+  if (sm2) return sm2;
   const jar = await cookies();
   const data = unseal<{ admin: boolean; u?: string; acct?: string; pv?: string; sid?: string }>(
     jar.get(ADMIN_COOKIE)?.value,
